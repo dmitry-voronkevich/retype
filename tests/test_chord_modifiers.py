@@ -17,7 +17,9 @@ def _chords(*entries):
     ('work', 'working', ChordModifier.PRESENT, 'Ldown'),
     ('run', 'running', ChordModifier.PRESENT, 'Ldown'),
     ('make', 'making', ChordModifier.PRESENT, 'Ldown'),
+    ('begin', 'beginning', ChordModifier.PRESENT, 'Ldown'),
     ('study', 'studied', ChordModifier.PAST, 'Lleft'),
+    ('sit', 'sat', ChordModifier.PAST, 'Lleft'),
     ('move', 'moved', ChordModifier.PAST, 'Lleft'),
     ('small', 'smaller', ChordModifier.COMPARATIVE, 'Rright'),
     ('big', 'bigger', ChordModifier.COMPARATIVE, 'Rright'),
@@ -35,13 +37,20 @@ def test_modifier_variants_reference_the_loaded_base(base, output, modifier, not
 
 
 def test_regular_spelling_routes_are_supported_without_generic_fallbacks():
-    chords = _chords(('sh', 'shop'), ('wk', 'work'))
+    chords = _chords(('sh', 'shop'), ('wk', 'work'), ('bg', 'begin'),
+                     ('si', 'sit'))
     routes = build_chord_routes(chords)
 
+    assert routes['beginning'][0].modifier is ChordModifier.PRESENT
+    assert routes['beginning'][0].chord is chords['begin']
+    assert routes['sat'][0].modifier is ChordModifier.PAST
+    assert routes['sat'][0].chord is chords['sit']
     assert routes['shopping'][0].modifier is ChordModifier.PRESENT
     assert routes['shopping'][0].chord is chords['shop']
     assert routes['shopped'][0].modifier is ChordModifier.PAST
     assert routes['shopped'][0].chord is chords['shop']
+    assert 'begining' not in routes
+    assert 'sitted' not in routes
     assert 'shoping' not in routes
     assert 'shoped' not in routes
     assert 'worker' not in routes

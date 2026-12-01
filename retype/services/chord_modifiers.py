@@ -52,14 +52,14 @@ _PAST_FORMS = {
     'am': 'was', 'are': 'were', 'be': 'was', 'begin': 'began',
     'come': 'came', 'do': 'did', 'eat': 'ate', 'get': 'got', 'go': 'went',
     'has': 'had', 'have': 'had', 'is': 'was', 'make': 'made', 'read': 'read',
-    'run': 'ran', 'say': 'said', 'see': 'saw', 'take': 'took', 'write': 'wrote',
+    'run': 'ran', 'sit': 'sat', 'say': 'said', 'see': 'saw', 'take': 'took', 'write': 'wrote',
 }
 _COMPARATIVES = {
     'bad': 'worse', 'big': 'bigger', 'far': 'farther', 'good': 'better',
     'happy': 'happier', 'small': 'smaller',
 }
 _DOUBLE_FINAL = frozenset(
-    'big drop fit get hot nod plan run sad shop sit stop win'.split())
+    'begin big drop fit get hot nod plan run sad shop sit stop win'.split())
 _ENGLISH_WORD = re.compile(r'[a-z]{2,}')
 _CONSONANT_Y = re.compile(r'[^aeiou]y$')
 
