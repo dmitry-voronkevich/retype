@@ -82,6 +82,7 @@ default_config = {
     "adaptive_chord_lessons": True,
     "adaptive_chord_lesson_limit": 5,
     "load_chords_on_startup": True,
+    "learn_chord_modifiers": False,
     "steno": {
         "kdict": default_steno_kdict
     }

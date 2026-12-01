@@ -96,8 +96,8 @@ chart segments.
 After a word delimiter (including punctuation or Return), or when automatic
 line completion survives the edit, a validated rapid, correct known chord word
 at the current book cursor is announced in the application status bar as
-``Chord detected: WORD``. The word must match the loaded dictionary and book
-word, and each surviving character must be no more than 35 milliseconds apart
+``Chord detected: WORD``. The word must match an eligible chord hint and the exact book word, and each
+surviving character must be no more than 35 milliseconds apart
 with a total span no greater than 120 milliseconds. CharaChorder-style
 incorrect prefixes followed by Backspace cleanup are accepted only when the
 final surviving word meets those conditions. Pastes, selection replacement,
@@ -180,3 +180,39 @@ not direct-entry evidence. Corrupt or newer ``chord-mastery.json`` formats are
 never overwritten; retype logs the problem and treats the run as having no
 stored progress. In a valid file, malformed individual entries are ignored for
 selection but preserved when other progress is saved.
+
+.. _chord-modifier-hints:
+
+Chord modifier hints
+--------------------
+
+Turn on **Learn chord modifiers** under **Chords & CharaChorder** in
+Customisation to practice modifier forms. The same dotted underline marks
+words you can produce from an active lesson chord with a modifier. Those
+spellings also count toward the base chord's frequency when choosing a
+lesson. They are not separate mastery targets, and a modifier-only word does
+not count toward a base chord's mastery: timing cannot determine which route
+produced the word.
+
+Read ``chord | modifier`` as the base chord followed by the modifier notation.
+For example, a loaded ``d+o`` for ``do`` gives ``d+o | Lleft`` for ``did``. A
+loaded ``has`` chord gives a past-tense route to ``had``. A direct chord, if
+available, is shown first. Hover over **Alternatives** for guidance; hold
+**Alt** (**Option** on macOS) to replace upcoming-word hints with the current
+word's routes. Release it to restore the upcoming-word hints. If a word has
+only one route, the upcoming hints stay as they are.
+
+The hints use ``Rdown`` (``R↓``) for plural and other ``-s`` forms such as
+``works``, ``Ldown`` (``L↓``) for present participles such as ``working``,
+``Lleft`` for past tense, ``Rright`` for comparatives, and ``Shift`` for
+capitalizing the initial letter. The arrows refer to tilting the pinky
+switches toward you, not pressing them into the device. Custom layouts can
+map the actions differently. retype does not change how the keyboard types or
+rewrite a word for you.
+
+This is limited English spelling support, not a complete firmware dictionary.
+retype uses its own spelling rules and small set of common exceptions. The
+`CCOS grammar tables <https://github.com/CharaChorder/CCOS-firmware/tree/main/grammar>`_
+are publicly viewable, but no redistribution license or permission was found,
+so their contents are not bundled with retype. Only single-modifier routes from loaded
+chords are inferred; combinations of several modifiers are not inferred.

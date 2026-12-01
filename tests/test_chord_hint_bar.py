@@ -68,7 +68,7 @@ def test_no_hints_when_map_empty():
 def test_all_listed_hints_have_aligned_semantic_dual_rows():
     bar = _dual_bar()
     bar.update_("hello world again", 0)
-    markup = bar.text()
+    markup = bar.hints_label.text()
     assert markup.count('class="chord-hint"') == 3
     assert markup.count('class="chord-word-order"') == 6
     assert markup.count('class="chord-device-order"') == 6
@@ -79,14 +79,14 @@ def test_all_listed_hints_have_aligned_semantic_dual_rows():
     assert "word order:" in markup
     assert "device order:" in markup
     assert "role=\"group\"" in markup
-    assert "word order" in bar.accessibleDescription()
-    assert "device order" in bar.accessibleDescription()
+    assert "word order" in bar.hints_label.accessibleDescription()
+    assert "device order" in bar.hints_label.accessibleDescription()
 
 
 def test_missing_device_order_omits_the_secondary_row():
     bar = _bar()
     bar.update_("hello world", 0)
-    assert "device order:" not in bar.text()
+    assert "device order:" not in bar.hints_label.text()
 
 
 def test_theme_has_separate_readable_semantic_roles():
@@ -100,6 +100,6 @@ def test_theme_has_separate_readable_semantic_roles():
 def test_rich_text_escapes_chord_notation():
     bar = ChordHintBar({"hello": "<b>&+o"})
     bar.update_("hello", 0)
-    assert "&lt;b&gt;&amp;+o" in bar.text()
-    assert "<b>&+o" not in bar.text()
-    assert bar.wordWrap()
+    assert "&lt;b&gt;&amp;+o" in bar.hints_label.text()
+    assert "<b>&+o" not in bar.hints_label.text()
+    assert bar.hints_label.wordWrap()

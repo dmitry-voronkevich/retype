@@ -347,6 +347,17 @@ class CustomisationDialog(QDialog):
         lyt.addRow(load_row)
 
         lyt.addRow(hline())
+        modifiers = CheckBox(
+            "Learn chord modifiers",
+            self.config_edited.get('learn_chord_modifiers', False))
+        modifiers.changed.connect(
+            lambda value: self.update_('learn_chord_modifiers', value))
+        self.selectors['learn_chord_modifiers'] = modifiers
+        lyt.addRow(modifiers)
+        lyt.addRow(descl("Show modifier forms of chords, such as plurals and "
+                         "past tense. Hold Alt to see alternative routes."))
+
+        lyt.addRow(hline())
         adaptive = CheckBox(
             "Limit number of chords per lesson",
             self.config_edited.get('adaptive_chord_lessons', True))

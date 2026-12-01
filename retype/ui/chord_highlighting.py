@@ -5,6 +5,7 @@ validated result recolors only its token. Lesson changes diff dictionary keys;
 they do not remove and reapply the chapter's existing underline formats.
 """
 from bisect import bisect_right
+from typing import Collection
 
 from qt import QColor, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat
 
@@ -22,6 +23,7 @@ class ChordHighlighting:
         self.starts = list(self.words)
         self.ends = [match.end() for match in self.words.values()]
         self.by_key = {}  # type: dict[str, list[int]]
+        self.spellings = {}  # type: dict[str, set[str]]
         self.ranges = {}  # type: dict[int, QTextCursor]
         source_end = qt_end = 0
         for start, match in self.words.items():
@@ -33,7 +35,9 @@ class ChordHighlighting:
                 qt_start, qt_start + len(match.group()))
             self.ranges[start] = token_range
             source_end, qt_end = match.end(), qt_start + len(match.group())
-            self.by_key.setdefault(match.group().lower(), []).append(start)
+            word = match.group()
+            self.by_key.setdefault(word, []).append(start)
+            self.spellings.setdefault(word.lower(), set()).add(word)
         self.active_keys = set()  # type: set[str]
         self.original = {}  # type: dict[int, list[QTextCharFormat]]
         self.outcomes = {}  # type: dict[int, bool]
@@ -66,9 +70,13 @@ class ChordHighlighting:
         elif chars_added:
             self.temporary = (position, position + chars_added)
 
-    def refresh(self, chords, green, yellow):
-        # type: (dict[str, object], QColor, QColor) -> None
-        keys = set(chords)
+    def refresh(self, chord_keys, green, yellow, exact=False):
+        # type: (Collection[str], QColor, QColor, bool) -> None
+        if exact:
+            keys = self.by_key.keys() & chord_keys
+        else:
+            keys = {word for key in self.spellings.keys() & chord_keys
+                    for word in self.spellings[key]}
         colors = (green, yellow)
         removed = self.active_keys - keys
         added = keys - self.active_keys
@@ -114,7 +122,7 @@ class ChordHighlighting:
             return
         match = self.words.get(result.book_cursor)
         if match is None or match.group() != result.word or \
-           match.group().lower() not in self.active_keys:
+           match.group() not in self.active_keys:
             return
         self.outcomes[result.book_cursor] = True
         self._paint(result.book_cursor)
