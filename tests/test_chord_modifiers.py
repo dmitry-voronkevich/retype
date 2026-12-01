@@ -34,6 +34,19 @@ def test_modifier_variants_reference_the_loaded_base(base, output, modifier, not
     assert modifier.notation == notation
 
 
+def test_regular_spelling_routes_are_supported_without_generic_fallbacks():
+    chords = _chords(('sh', 'shop'), ('wk', 'work'))
+    routes = build_chord_routes(chords)
+
+    assert routes['shopping'][0].modifier is ChordModifier.PRESENT
+    assert routes['shopping'][0].chord is chords['shop']
+    assert routes['shopped'][0].modifier is ChordModifier.PAST
+    assert routes['shopped'][0].chord is chords['shop']
+    assert 'shoping' not in routes
+    assert 'shoped' not in routes
+    assert 'worker' not in routes
+
+
 def test_direct_first_and_past_tense_alternatives_depend_on_loaded_chords():
     chords = _chords(('di', 'did'), ('do', 'do'), ('had', 'had'), ('has', 'has'))
     routes = build_chord_routes(chords)

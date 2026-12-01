@@ -211,7 +211,8 @@ map the actions differently. retype does not change how the keyboard types or
 rewrite a word for you.
 
 This is limited English spelling support, not a complete firmware dictionary.
-retype uses its own spelling rules and small set of common exceptions. The
+retype uses its own spelling rules and a small, explicitly supported set of
+common base forms. The
 `CCOS grammar tables <https://github.com/CharaChorder/CCOS-firmware/tree/main/grammar>`_
 are publicly viewable, but no redistribution license or permission was found,
 so their contents are not bundled with retype. Only single-modifier routes from loaded

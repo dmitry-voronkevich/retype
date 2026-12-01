@@ -34,8 +34,15 @@ class ChordRoute:
 ChordRoutes = dict[str, tuple[ChordRoute, ...]]
 
 
-# Small, independently authored English exceptions. In particular, CCOS's
-# pluralizer also supplies the spelling shared by third-person present verbs.
+_PLURAL_BASES = frozenset(
+    'be box child city class do echo foot fox go glass have man match mouse '
+    'person play shop study tooth watch woman work'.split())
+_PRESENT_BASES = frozenset(
+    'be begin come do eat get go have make move plan play read run say see '
+    'shop sit stop study take work write'.split())
+_PAST_BASES = frozenset(
+    'am are be begin come do eat get go has have is make move plan play read '
+    'run say see shop sit stop study take work write'.split())
 _S_FORMS = {
     'be': 'is', 'do': 'does', 'go': 'goes', 'have': 'has',
     'child': 'children', 'foot': 'feet', 'man': 'men', 'mouse': 'mice',
@@ -47,11 +54,12 @@ _PAST_FORMS = {
     'has': 'had', 'have': 'had', 'is': 'was', 'make': 'made', 'read': 'read',
     'run': 'ran', 'say': 'said', 'see': 'saw', 'take': 'took', 'write': 'wrote',
 }
-_COMPARATIVES = {'bad': 'worse', 'far': 'farther', 'good': 'better'}
-# Doubling is sensitive to stress, not just the trailing letters. Limit it to
-# known examples rather than incorrectly turning e.g. "open" into "openning".
+_COMPARATIVES = {
+    'bad': 'worse', 'big': 'bigger', 'far': 'farther', 'good': 'better',
+    'happy': 'happier', 'small': 'smaller',
+}
 _DOUBLE_FINAL = frozenset(
-    'big drop fit get hot nod plan run sad sit stop win'.split())
+    'big drop fit get hot nod plan run sad shop sit stop win'.split())
 _ENGLISH_WORD = re.compile(r'[a-z]{2,}')
 _CONSONANT_Y = re.compile(r'[^aeiou]y$')
 
@@ -85,14 +93,17 @@ def _inflections(base: str) -> Iterator[tuple[str, ChordModifier]]:
         return
     stem = word + word[-1] if word in _DOUBLE_FINAL else word
     y_stem = word[:-1] + 'i' if _CONSONANT_Y.search(word) else stem
-    forms = (
-        (_s_form(word), ChordModifier.PLURAL),
-        (_ing_form(word, stem), ChordModifier.PRESENT),
-        (_PAST_FORMS.get(word, y_stem + ('d' if word.endswith('e') else 'ed')),
-         ChordModifier.PAST),
-        (_COMPARATIVES.get(word, y_stem + ('r' if word.endswith('e') else 'er')),
-         ChordModifier.COMPARATIVE),
-    )
+    forms = []
+    if word in _PLURAL_BASES:
+        forms.append((_s_form(word), ChordModifier.PLURAL))
+    if word in _PRESENT_BASES:
+        forms.append((_ing_form(word, stem), ChordModifier.PRESENT))
+    if word in _PAST_BASES:
+        forms.append((
+            _PAST_FORMS.get(word, y_stem + ('d' if word.endswith('e') else 'ed')),
+            ChordModifier.PAST))
+    if word in _COMPARATIVES:
+        forms.append((_COMPARATIVES[word], ChordModifier.COMPARATIVE))
     for form, modifier in forms:
         if form != word:
             yield (form if base == word else form.capitalize()), modifier
