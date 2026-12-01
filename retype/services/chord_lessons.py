@@ -246,7 +246,8 @@ class AdaptiveChordExposure:
 
     def select(self, chords, chapter_text='', full_chord_list=False,
                word_keys=None):
-        # type: (Mapping[str, object], str, bool, Mapping[str, Collection[str]] | None) -> ChordLesson
+        # type: (Mapping[str, object], str, bool,
+        #        Mapping[str, Collection[str]] | None) -> ChordLesson
         """Select at most ``limit`` incomplete targets for ``chapter_text``.
 
         Work already under way precedes unseen words.  New words are ordered
