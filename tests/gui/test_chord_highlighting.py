@@ -1,8 +1,8 @@
 """Regression coverage for adaptive chord presentation refreshes."""
 
 import pytest
-from qt import (QApplication, QColor, QEvent, QFont, QHelpEvent,
-                QTextCharFormat, QTextCursor, QTextDocument, QToolTip, Qt)
+from qt import (QApplication, QColor, QEvent, QFont, QKeyEvent,
+                QTextCharFormat, QTextCursor, QTextDocument, Qt)
 
 from retype.controllers import SafeConfig
 from retype.services.chord_detection import ValidatedChord
@@ -90,10 +90,10 @@ def test_modifier_setting_saves_and_refreshes_current_chapter(make_controller):
     assert view.isSuccessfulChordOutput('had', 4)
     assert view.isSuccessfulChordOutput('working', 16)
     assert not view.isSuccessfulChordOutput('Working', 8)
-    assert 'working → w+k | L↓' in _visible_hints(bar)
-    assert 'w+k | Ldown (present tense (-ing))' in (
+    assert 'working → w+k | [L↓]' in _visible_hints(bar)
+    assert 'left pinky down, present tense (-ing)' in (
         bar.hints_label.accessibleDescription())
-    assert 'L↓ = Ldown' in bar.hints_label.toolTip()
+    assert 'left pinky down' in bar.hints_label.toolTip()
 
     # Modifier-only output can get ordinary timing feedback without crediting
     # a route the keyboard heuristic cannot distinguish.
@@ -108,11 +108,11 @@ def test_modifier_setting_saves_and_refreshes_current_chapter(make_controller):
     assert SafeConfig(config_dir)['learn_chord_modifiers'] is False
     assert _hinted_words(view, text) == ['did', 'work', 'work']
     assert _dotted_words(view.display.document()) == {'did', 'work'}
-    assert bar.alternatives_indicator.isHidden()
+    assert '▾' not in _visible_hints(bar)
     assert ' | ' not in _visible_hints(bar)
 
 
-def test_alt_reuses_upcoming_hint_space_only_for_current_word(make_controller, qtbot):
+def test_alt_selects_visible_hints_and_restores_preview(make_controller, qtbot):
     controller = make_controller(config={'learn_chord_modifiers': True,
                                          'load_chords_on_startup': False})
     controller.loadBook(0)
@@ -122,56 +122,58 @@ def test_alt_reuses_upcoming_hint_space_only_for_current_word(make_controller, q
     view.setAdaptiveChordLessonLimit(1)
     _show_chapter(view, _chapter('did did had'))
     bar = view.chord_hint_bar
-    indicator = bar.alternatives_indicator
-
     # Both routes are known even though only the direct key is in this lesson.
     assert set(view.chords) == {'did'}
-    assert indicator.isVisible()
-    pos = indicator.rect().center()
-    QApplication.sendEvent(indicator, QHelpEvent(
-        QEvent.ToolTip, pos, indicator.mapToGlobal(pos)))
-    try:
-        assert 'Hold Alt' in QToolTip.text()
-    finally:
-        QToolTip.hideText()
-
+    assert '▾1' in _visible_hints(bar)
     view.setAdaptiveChordLessons(False)
     normal = _visible_hints(bar)
-    assert 'did → d+i' in normal and 'had → h+s | Lleft' in normal
+    assert 'did → d+i ▾1' in normal and 'did → d+i ▾2' in normal
+    assert 'had → h+s | [L←]' in normal
     assert 'did → d+o' not in normal
-    assert 'Hold Alt' in bar.hints_label.accessibleDescription()
+    assert 'hold Alt' in bar.hints_label.accessibleDescription()
 
+    original_text = console.text()
     qtbot.keyPress(console, Qt.Key_Alt)
     alternatives = _visible_hints(bar)
-    assert 'did → d+i' in alternatives and 'did → d+o | Lleft' in alternatives
-    assert 'o+d | Lleft' in alternatives  # physical order
-    assert 'had' not in alternatives
+    assert 'did → d+i' in alternatives and 'did → d+o | [L←]' in alternatives
+    assert 'o+d | [L←]' in alternatives
     assert 'Showing all chord routes' in bar.hints_label.accessibleDescription()
+    def selector(kind, key):
+        QApplication.sendEvent(console, QKeyEvent(kind, key, Qt.AltModifier))
+
+    for key in (Qt.Key_2, Qt.Key_T):
+        selector(QEvent.KeyPress, key)
+        assert 'Routes for hint 2' in _visible_hints(bar)
+        selector(QEvent.KeyRelease, key)
+        assert _visible_hints(bar) == alternatives
+    selector(QEvent.KeyPress, Qt.Key_A)
+    assert 'Routes for hint 1' in _visible_hints(bar)
+    selector(QEvent.KeyRelease, Qt.Key_A)
     qtbot.keyRelease(console, Qt.Key_Alt)
     assert _visible_hints(bar) == normal
+    assert console.text() == original_text
 
-    # No stuck Alt when release is delivered to a different window.
     qtbot.keyPress(view.display, Qt.Key_Alt)
-    assert _visible_hints(bar) == alternatives
     QApplication.sendEvent(controller._window, QEvent(QEvent.WindowDeactivate))
     assert _visible_hints(bar) == normal
     qtbot.keyRelease(view.display, Qt.Key_Alt)
 
-    bar.update_('had did', 0)  # modifier-only single route
+    bar.update_('had did', 0)
     qtbot.keyPress(console, Qt.Key_Alt)
-    assert indicator.isHidden()
-    assert 'did → d+i' in _visible_hints(bar)
-    bar.update_('unknown did', 0)  # don't replace a preview for a later word
-    assert indicator.isHidden()
-    assert 'did → d+i' in _visible_hints(bar)
+    assert 'did → d+i ▾2' in _visible_hints(bar)
+    assert 'Hint 1 has no alternative routes' in bar.hints_label.accessibleDescription()
+    qtbot.keyRelease(console, Qt.Key_Alt)
+    bar.update_('unknown did', 0)
+    qtbot.keyPress(console, Qt.Key_Alt)
+    assert 'Routes for hint 1: did' in _visible_hints(bar)
     qtbot.keyRelease(console, Qt.Key_Alt)
 
-    view.setChords({'did': 'd+i'})  # base removed: only the direct route remains
-    assert indicator.isHidden()
+    view.setChords({'did': 'd+i'})
+    assert '▾' not in _visible_hints(bar)
     view.setChords(_modifier_chords())
     view.setLearnChordModifiers(False)
     qtbot.keyPress(console, Qt.Key_Alt)
-    assert indicator.isHidden()
+    assert '▾' not in _visible_hints(bar)
     assert 'd+o' not in _visible_hints(bar)
     qtbot.keyRelease(console, Qt.Key_Alt)
 

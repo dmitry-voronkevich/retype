@@ -710,17 +710,33 @@ class BookView(QWidget):
 
     def eventFilter(self, watched, event):
         # type: (BookView, QObject, QEvent) -> bool
-        # Observe, rather than consume Alt events so normal shortcuts and
-        # editing still work. The console and book share this window.
         kind = event.type()
-        if (kind == QEvent.Hide and watched is self) or \
-           (kind == QEvent.WindowDeactivate and watched is self.window()):
-            self.chord_hint_bar.setAltHeld(False)
-        elif kind in (QEvent.KeyPress, QEvent.KeyRelease) and \
-                isinstance(event, QKeyEvent) and event.key() == Qt.Key.Key_Alt and \
-                not event.isAutoRepeat() and self.isVisible() and \
-                isinstance(watched, QWidget) and watched.window() is self.window():
-            self.chord_hint_bar.setAltHeld(kind == QEvent.KeyPress)
+        bar = self.chord_hint_bar
+        if ((kind == QEvent.Hide and watched is self) or
+                (kind == QEvent.WindowDeactivate and watched is self.window()) or
+                (kind == QEvent.FocusOut and watched in (self._console, self.display))):
+            bar.setAltHeld(False)
+        if not (self.isVisible() and watched in (self._console, self.display) and
+                isinstance(event, QKeyEvent)):
+            return False
+        key = event.key()
+        if key == Qt.Key.Key_Alt and kind in (QEvent.KeyPress, QEvent.KeyRelease):
+            if not event.isAutoRepeat():
+                bar.setAltHeld(kind == QEvent.KeyPress and not (
+                    event.modifiers() & Qt.KeyboardModifier.ControlModifier))
+            return False
+        selectors = {Qt.Key.Key_A: 1, Qt.Key.Key_T: 2, Qt.Key.Key_1: 1,
+                     Qt.Key.Key_2: 2, Qt.Key.Key_3: 3, Qt.Key.Key_4: 4}
+        if (key in selectors and bar._alt_held and
+                not (event.modifiers() & (Qt.KeyboardModifier.ControlModifier |
+                                           Qt.KeyboardModifier.MetaModifier))):
+            if kind == QEvent.ShortcutOverride:
+                event.accept()
+                return True
+            if kind in (QEvent.KeyPress, QEvent.KeyRelease):
+                if not event.isAutoRepeat():
+                    bar.setSelector(key, selectors[key], kind == QEvent.KeyPress)
+                return True
         return False
 
     def _rebuildChordRoutes(self):
