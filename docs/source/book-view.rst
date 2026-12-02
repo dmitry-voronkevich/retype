@@ -196,7 +196,7 @@ produced the word.
 
 Read ``chord | [action]`` as the base chord followed by a modifier keycap.
 For example, a loaded ``d+o`` for ``do`` gives ``d+o | [L←]`` for ``did``.
-A loaded ``has`` chord also gives a past-tenense route to ``had``. A direct
+A loaded ``has`` chord also gives a past-tense route to ``had``. A direct
 chord, if available, is shown first.
 
 An indexed triangle such as ``▾2`` beside a hint means that hint has multiple
