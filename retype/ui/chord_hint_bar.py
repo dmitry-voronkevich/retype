@@ -184,8 +184,8 @@ class ChordHintBar(QWidget):
                     route_modifier = (route.modifier
                                       if isinstance(route, ChordRoute) else None)
                     if route_modifier:
-                        cap, spoken = self._action(route_modifier)
-                        actions[cap] = spoken
+                        route_cap, route_spoken = self._action(route_modifier)
+                        actions[route_cap] = route_spoken
             marker = ''
             description = f'Hint {index}, {word}; word order: {word_order}'
             if spoken:

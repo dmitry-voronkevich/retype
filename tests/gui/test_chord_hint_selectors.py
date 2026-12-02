@@ -40,7 +40,9 @@ def test_markers_count_visible_positions_and_repeated_words(bar):
     description = bar.hints_label.accessibleDescription()
     assert 'Hint 2, did' in description and 'hold Alt+2 or Alt+T' in description
     assert 'Hint 3, did' in description and 'hold Alt+3' in description
-    assert 'device order' not in description.split('Hint 2, did')[1].split('Hint 3')[0]
+    did_description = description.split('Hint 2, did')[1].split('Hint 3')[0]
+    assert 'device order' not in did_description
+    assert 'left pinky left' not in did_description
     bar.setAltHeld(True)
     assert 'Hint 1 has no alternative routes' in bar.hints_label.accessibleDescription()
     for index in (2, 3, 4):
@@ -99,17 +101,18 @@ def test_keyboard_three_four_focus_and_control_conflict(make_controller, qtbot):
     bar = view.chord_hint_bar
     bar.update_('did did did did', 0)
     console = controller.console
+    edit = console.edit
     before = console.text()
-    qtbot.keyPress(console, Qt.Key_Alt)
+    qtbot.keyPress(edit, Qt.Key_Alt)
     for key, index in ((Qt.Key_3, 3), (Qt.Key_4, 4)):
-        QApplication.sendEvent(console, QKeyEvent(QEvent.KeyPress, key, Qt.AltModifier))
+        QApplication.sendEvent(edit, QKeyEvent(QEvent.KeyPress, key, Qt.AltModifier))
         assert f'Routes for hint {index}' in text(bar)
-        QApplication.sendEvent(console, QKeyEvent(QEvent.KeyRelease, key, Qt.AltModifier))
+        QApplication.sendEvent(edit, QKeyEvent(QEvent.KeyRelease, key, Qt.AltModifier))
         assert 'Routes for hint 1' in text(bar)
-    QApplication.sendEvent(console, QEvent(QEvent.FocusOut))
+    QApplication.sendEvent(edit, QEvent(QEvent.FocusOut))
     assert 'Routes for hint' not in text(bar)
-    qtbot.keyRelease(console, Qt.Key_Alt)
-    QApplication.sendEvent(console, QKeyEvent(QEvent.KeyPress, Qt.Key_Alt,
-                                               Qt.ControlModifier | Qt.AltModifier))
+    qtbot.keyRelease(edit, Qt.Key_Alt)
+    QApplication.sendEvent(edit, QKeyEvent(QEvent.KeyPress, Qt.Key_Alt,
+                                            Qt.ControlModifier | Qt.AltModifier))
     assert not bar._alt_held
     assert console.text() == before

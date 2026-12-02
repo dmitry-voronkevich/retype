@@ -712,11 +712,19 @@ class BookView(QWidget):
         # type: (BookView, QObject, QEvent) -> bool
         kind = event.type()
         bar = self.chord_hint_bar
+        def is_within(widget, root):
+            while isinstance(widget, QWidget):
+                if widget is root:
+                    return True
+                widget = widget.parentWidget()
+            return False
+        in_console = is_within(watched, self._console)
+        in_display = is_within(watched, self.display)
         if ((kind == QEvent.Hide and watched is self) or
                 (kind == QEvent.WindowDeactivate and watched is self.window()) or
-                (kind == QEvent.FocusOut and watched in (self._console, self.display))):
+                (kind == QEvent.FocusOut and (in_console or in_display))):
             bar.setAltHeld(False)
-        if not (self.isVisible() and watched in (self._console, self.display) and
+        if not (self.isVisible() and (in_console or in_display) and
                 isinstance(event, QKeyEvent)):
             return False
         key = event.key()
