@@ -11,11 +11,11 @@ ALTERNATIVES_HELP = ('Alternatives: hold Alt (Option on Mac) or Alt+A for hint 1
                      'Alt+2 or Alt+T for hint 2; Alt+3 or Alt+4 for later hints. '
                      'Release to return.')
 ACTIONS = {
-    ChordModifier.PLURAL: ('R↓', 'R down', 'right pinky down, plural / -s'),
-    ChordModifier.PRESENT: ('L↓', 'L down', 'left pinky down, present tense (-ing)'),
-    ChordModifier.PAST: ('L←', 'L left', 'left pinky left, past tense'),
-    ChordModifier.COMPARATIVE: ('R→', 'R right', 'right pinky right, comparative'),
-    ChordModifier.CAPITALIZE: ('⇧ Shift', 'Shift', 'Shift, initial capital'),
+    ChordModifier.PLURAL: ('R↓', 'right pinky down, plural / -s'),
+    ChordModifier.PRESENT: ('L↓', 'left pinky down, present tense (-ing)'),
+    ChordModifier.PAST: ('L←', 'left pinky left, past tense'),
+    ChordModifier.COMPARATIVE: ('R→', 'right pinky right, comparative'),
+    ChordModifier.CAPITALIZE: ('⇧ Shift', 'Shift, initial capital'),
 }
 
 
@@ -138,12 +138,7 @@ class ChordHintBar(QWidget):
         return str(value) if value is not None else None
 
     def _action(self, modifier):
-        glyph, fallback, description = ACTIONS[modifier]
-        # Font fallback is platform-dependent. Use explicit words if this font
-        # cannot render any of the pictogram characters.
-        metrics = self.hints_label.fontMetrics()
-        if not all(metrics.inFont(c) for c in glyph if ord(c) > 127):
-            glyph = fallback
+        glyph, description = ACTIONS[modifier]
         return f'[{glyph}]', description
 
     def _render(self, hints, selected_word, selected):
@@ -194,8 +189,7 @@ class ChordHintBar(QWidget):
                 description += '; device order: ' + device_order
             if not selected_word and self.routes and len(self.routes.get(word, ())) > 1:
                 has_markers = True
-                triangle = '▾' if self.hints_label.fontMetrics().inFont('▾') else 'v'
-                marker = f' {triangle}{index}'
+                marker = f' ▾{index}'
                 description += f'; alternatives available, hold {selector_help(index)}'
             accessible.append(description)
             color = active_color if active else word_color

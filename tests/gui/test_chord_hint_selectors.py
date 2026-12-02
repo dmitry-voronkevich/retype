@@ -54,16 +54,9 @@ def test_markers_count_visible_positions_and_repeated_words(bar):
 
 
 @pytest.mark.parametrize('modifier', list(ChordModifier))
-def test_action_keycaps_have_plain_language_and_fallback(bar, modifier, monkeypatch):
-    glyph, fallback, spoken = ACTIONS[modifier]
-    cap, description = bar._action(modifier)
-    assert cap == f'[{glyph}]'
-    assert description == spoken
-    class MissingGlyphs:
-        def inFont(self, character):
-            return False
-    monkeypatch.setattr(bar.hints_label, 'fontMetrics', lambda: MissingGlyphs())
-    assert bar._action(modifier) == (f'[{fallback}]', spoken)
+def test_action_keycaps_have_plain_language_labels(bar, modifier):
+    glyph, spoken = ACTIONS[modifier]
+    assert bar._action(modifier) == (f'[{glyph}]', spoken)
 
 
 def test_narrow_panel_wraps_without_losing_markers_or_legends(bar):
