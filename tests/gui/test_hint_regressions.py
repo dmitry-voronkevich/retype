@@ -50,6 +50,7 @@ def test_direct_alternatives_work_when_modifier_learning_off(make_controller, qt
     bar = view.chord_hint_bar
     bar.update_('and', 0)
     assert '▾1' in plain(bar)
+    assert 'Actions: ▾1' in plain(bar)
     edit = controller.console.edit
     qtbot.keyPress(edit, Qt.Key_Alt)
     assert 'k+f' in plain(bar) and 'a+n+d' in plain(bar)

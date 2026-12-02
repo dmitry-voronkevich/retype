@@ -186,6 +186,7 @@ class ChordHintBar(QWidget):
             heading = f'Routes for hint {index}: {word} (hold {selector_help(index)}; release to return)'
             lines.append(f'<p><b>{escape(heading)}</b></p>')
             accessible.append('Showing all chord routes. ' + heading)
+            actions[f'▾{index}'] = f'hold {selector_help(index)} to show alternative routes'
         elif selected is not None:
             accessible.append(f'Hint {selected} has no alternative routes.')
 
@@ -216,6 +217,8 @@ class ChordHintBar(QWidget):
             if not selected_word and len(self._routes_for(word)) > 1:
                 has_markers = True
                 marker = f' ▾{index}'
+                actions[marker.strip()] = (
+                    f'hold {selector_help(index)} to show alternative routes')
                 description += f'; alternatives available, hold {selector_help(index)}'
             accessible.append(description)
             color = active_color if active else word_color
