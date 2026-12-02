@@ -733,7 +733,7 @@ class BookView(QWidget):
                 bar.setAltHeld(kind == QEvent.KeyPress and not (
                     event.modifiers() & Qt.KeyboardModifier.ControlModifier))
             return False
-        selectors = {Qt.Key.Key_A: 1, Qt.Key.Key_T: 2, Qt.Key.Key_1: 1,
+        selectors = {Qt.Key.Key_A: 1, Qt.Key.Key_T: 2,
                      Qt.Key.Key_2: 2, Qt.Key.Key_3: 3, Qt.Key.Key_4: 4}
         if (key in selectors and bar._alt_held and
                 not (event.modifiers() & (Qt.KeyboardModifier.ControlModifier |
