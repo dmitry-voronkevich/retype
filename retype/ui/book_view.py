@@ -26,6 +26,10 @@ from retype.services.platform import platform_policy
 logger = logging.getLogger(__name__)
 
 
+def _is_macos():
+    return platform_policy.is_macos
+
+
 @theme('BookView.BookDisplay',
        C(fg='black', bg='#F6F1DE', sel_bg='grey', t_border='white',
          b_border='white', l_border='white', r_border='white'))
@@ -680,14 +684,20 @@ class BookView(QWidget):
     def setAdaptiveChordLessons(self, enabled):
         # type: (BookView, bool) -> None
         """Set the explicit full-dictionary opt-out mode."""
-        self.adaptive_chord_lessons = bool(enabled)
+        enabled = bool(enabled)
+        if enabled == self.adaptive_chord_lessons:
+            return
+        self.adaptive_chord_lessons = enabled
         self._refreshChordExposure(self._currentChapterText())
         self.applyChordHighlighting()
 
     def setAdaptiveChordLessonLimit(self, limit):
         # type: (BookView, int) -> None
         """Change how many unmastered chords can enter the lesson."""
-        self.adaptive_chord_lesson_limit = max(0, int(limit))
+        limit = max(0, int(limit))
+        if limit == self.adaptive_chord_lesson_limit:
+            return
+        self.adaptive_chord_lesson_limit = limit
         self.chord_exposure = AdaptiveChordExposure(
             self.chord_progress, self.adaptive_chord_lesson_limit)
         self._refreshChordExposure(self._currentChapterText())
@@ -699,19 +709,34 @@ class BookView(QWidget):
         if enabled == self.learn_chord_modifiers:
             return
         self.learn_chord_modifiers = enabled
-        app = QApplication.instance()
-        if enabled:
-            app.installEventFilter(self)
-        else:
-            app.removeEventFilter(self)
         self._rebuildChordRoutes()
         self._refreshChordExposure(self._currentChapterText())
         self.applyChordHighlighting()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Observe direct alternatives as well as modifier routes, but only
+        # while this book view is visible. Hidden views must not accumulate
+        # application-wide event filters.
+        if hasattr(self, 'chord_hint_bar'):
+            QApplication.instance().installEventFilter(self)
+
+    def hideEvent(self, event):
+        bar = getattr(self, 'chord_hint_bar', None)
+        if bar is not None:
+            bar.setAltHeld(False)
+        QApplication.instance().removeEventFilter(self)
+        super().hideEvent(event)
+
     def eventFilter(self, watched, event):
         # type: (BookView, QObject, QEvent) -> bool
         kind = event.type()
-        bar = self.chord_hint_bar
+        if kind not in (QEvent.Hide, QEvent.WindowDeactivate, QEvent.FocusOut,
+                        QEvent.KeyPress, QEvent.KeyRelease, QEvent.ShortcutOverride):
+            return False
+        bar = getattr(self, 'chord_hint_bar', None)
+        if bar is None:
+            return False
         def is_within(widget, root):
             while isinstance(widget, QWidget):
                 if widget is root:
@@ -735,6 +760,12 @@ class BookView(QWidget):
             return False
         selectors = {Qt.Key.Key_A: 1, Qt.Key.Key_T: 2,
                      Qt.Key.Key_2: 2, Qt.Key.Key_3: 3, Qt.Key.Key_4: 4}
+        # On macOS Option can translate the Qt key to a composed character.
+        # Native virtual key codes retain the physical ANSI number key.
+        native_numbers = {19: Qt.Key.Key_2, 20: Qt.Key.Key_3, 21: Qt.Key.Key_4}
+        if (_is_macos() and event.modifiers() & Qt.KeyboardModifier.AltModifier and
+                event.nativeVirtualKey() in native_numbers):
+            key = native_numbers[event.nativeVirtualKey()]
         if (key in selectors and bar._alt_held and
                 not (event.modifiers() & (Qt.KeyboardModifier.ControlModifier |
                                            Qt.KeyboardModifier.MetaModifier))):

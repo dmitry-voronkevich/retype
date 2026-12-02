@@ -201,8 +201,10 @@ chord, if available, is shown first.
 
 An indexed triangle such as ``▾2`` beside a hint means that hint has multiple
 routes; the number is its position among visible hints, not the number of
-routes. Hold **Alt** (**Option** on macOS) or **Alt+A** for the first visible
-hint, **Alt+2** or **Alt+T** for the second, and **Alt+3** or **Alt+4** for
+routes. Multiple direct chords are available even when modifier learning is
+off; the setting controls only inferred modifier routes. Hold **Alt**
+(**Option** on macOS) or **Alt+A** for the first visible hint, **Alt+2** or
+**Alt+T** for the second, and **Alt+3** or **Alt+4** for
 later hints. Release the number or letter to return to the first hint, or
 release Alt to restore the upcoming hints. If the selected hint has only one
 route, the upcoming hints stay visible. The A/T aliases may depend on your
@@ -213,8 +215,8 @@ Keycaps show ``[R↓]`` for right pinky down (plural and other ``-s`` forms),
 left (past tense), ``[R→]`` for right pinky right (comparative), and
 ``[⇧ Shift]`` for initial capitals. The down arrows mean tilting the pinky
 switches toward you, not pressing them into the device. The action legend and
-accessible descriptions spell out these meanings; text replaces unavailable
-symbols. Custom layouts can map actions differently. retype does not rewrite a
+accessible descriptions spell out these meanings even when a symbol is hard
+to read. Custom layouts can map actions differently. retype does not rewrite a
 word for you.
 
 This is limited English spelling support, not a complete firmware dictionary.
