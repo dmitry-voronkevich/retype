@@ -79,7 +79,8 @@ Config = TypedDict(
      'bookview': BookViewSettings, 'window': Geometry, 'auto_newline': bool,
      'ignore_capital_letters': bool, 'adaptive_chord_lessons': bool,
      'adaptive_chord_lesson_limit': int,
-     'load_chords_on_startup': bool, 'steno': StenoSettings,
+     'load_chords_on_startup': bool, 'learn_chord_modifiers': bool,
+     'steno': StenoSettings,
      'hide_sysconsole': bool},
     total=False)
 
@@ -88,7 +89,7 @@ class ConfigKeyTypes:
     str = Literal['user_dir', 'icon_set', 'prompt', 'console_font']
     bool = Literal['adaptive_chord_lessons', 'auto_newline',
                     'hide_sysconsole', 'ignore_capital_letters',
-                    'load_chords_on_startup']
+                    'load_chords_on_startup', 'learn_chord_modifiers']
     int = Literal['adaptive_chord_lesson_limit']
     liststr = Literal['library_paths']
     SDict = Literal['sdict']

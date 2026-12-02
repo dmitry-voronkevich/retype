@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import json
 import logging
 import os
-from typing import Mapping
+from typing import Collection, Mapping
 
 from retype.services.chord_detection import ValidatedChord
 from retype.services.chord_mastery import (MIN_SUCCESSFUL_USES_FOR_MASTERY,
@@ -234,23 +234,28 @@ class AdaptiveChordExposure:
         self.limit = max(0, limit)
 
     @staticmethod
-    def _frequencies(chapter_text):
-        # type: (str) -> dict[str, int]
+    def _frequencies(chapter_text, word_keys):
+        # type: (str, Mapping[str, Collection[str]] | None) -> dict[str, int]
         frequencies = {}  # type: dict[str, int]
         for match in WORD_RE.finditer(chapter_text or ''):
-            key = match.group().lower()
-            frequencies[key] = frequencies.get(key, 0) + 1
+            word = match.group()
+            keys = (word.lower(),) if word_keys is None else word_keys.get(word, ())
+            for key in keys:
+                frequencies[key] = frequencies.get(key, 0) + 1
         return frequencies
 
-    def select(self, chords, chapter_text='', full_chord_list=False):
-        # type: (Mapping[str, object], str, bool) -> ChordLesson
+    def select(self, chords, chapter_text='', full_chord_list=False,
+               word_keys=None):
+        # type: (Mapping[str, object], str, bool,
+        #        Mapping[str, Collection[str]] | None) -> ChordLesson
         """Select at most ``limit`` incomplete targets for ``chapter_text``.
 
         Work already under way precedes unseen words.  New words are ordered
         by their frequency in the chapter, then dictionary key for stable
         results.  Completed targets remain in the hint map but are never
-        counted as a new teaching target.  The explicit full-list mode is an
-        opt-out and returns every loaded chord as a hint.
+        counted as a new teaching target. If given, ``word_keys`` maps exact
+        spellings to the distinct lesson keys that can produce them. The
+        explicit full-list mode returns every loaded chord as a hint.
         """
         if not chords:
             return ChordLesson((), ())
@@ -258,7 +263,7 @@ class AdaptiveChordExposure:
         if full_chord_list:
             return ChordLesson((), tuple(keys))
 
-        frequencies = self._frequencies(chapter_text)
+        frequencies = self._frequencies(chapter_text, word_keys)
         mastered = []
         started = []
         new = []

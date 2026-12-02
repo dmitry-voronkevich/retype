@@ -202,14 +202,17 @@ class Chord(str):
     ``input_codes``, ``device_order`` and ``layout`` authoritatively.
     """
 
-    def __new__(cls, word_order, input_codes, device_order=None, layout=None):
+    def __new__(cls, word_order, input_codes, device_order=None, layout=None,
+                output=None, alternatives=()):
         # type: (type[Chord], str, list[int] | tuple[int, ...], str | None,
-        #         ChordLayout | None) -> Chord
+        #         ChordLayout | None, str | None, tuple[Chord, ...]) -> Chord
         obj = str.__new__(cls, word_order)
         obj.word_order = word_order
         obj.input_codes = tuple(input_codes)
         obj.device_order = device_order
         obj.layout = layout
+        obj.output = output
+        obj.alternatives = alternatives
         return obj
 
     @property
@@ -225,13 +228,14 @@ def build_chords(raw_chords, layout_data):
 
     Entries are limited to single-word phrases produced by two or more keys.
     When the same word has several chords, the one with the fewest input keys
-    wins, retaining the existing first-entry tie behavior.  ``layout_data`` is
-    the profile-A keymap read through ``VAR B3``, never a disk backup.
+    remains the primary entry, retaining the existing first-entry tie behavior.
+    Exact output and other unique triggers are kept for modifier learning.
+    ``layout_data`` is the profile-A keymap read through ``VAR B3``.
     """
     layout = parse_layout(layout_data)
     if not isinstance(raw_chords, (list, tuple)):
         return {}
-    best = {}  # type: dict[str, tuple[list[int], str]]
+    entries = {}  # type: dict[str, dict[tuple[tuple[int, ...], str], tuple[list[int], str]]]
     for entry in raw_chords:
         if not (isinstance(entry, (list, tuple)) and len(entry) == 2):
             continue
@@ -248,15 +252,21 @@ def build_chords(raw_chords, layout_data):
         if len(keys) < 2:
             continue  # not a real chord
 
-        word = phrase.lower()
-        if word not in best or len(keys) < len(best[word][0]):
-            best[word] = (keys, phrase)
+        identity = (tuple(sorted(keys)), phrase)
+        entries.setdefault(phrase.lower(), {}).setdefault(
+            identity, (keys, phrase))
+
+    def make_chord(keys, phrase, alternatives=()):
+        # type: (list[int], str, tuple[Chord, ...]) -> Chord
+        return Chord(by_word_notation(keys, phrase), keys,
+                     by_device_notation(keys, layout), layout, phrase,
+                     alternatives)
 
     chords = {}
-    for word, (keys, phrase) in best.items():
-        word_order = by_word_notation(keys, phrase)
-        device_order = by_device_notation(keys, layout)
-        chords[word] = Chord(word_order, keys, device_order, layout)
+    for word, group in entries.items():
+        (keys, phrase), *others = sorted(group.values(), key=lambda x: len(x[0]))
+        alternatives = tuple(make_chord(*entry) for entry in others)
+        chords[word] = make_chord(keys, phrase, alternatives)
     return chords
 
 

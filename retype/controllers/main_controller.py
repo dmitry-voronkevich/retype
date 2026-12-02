@@ -202,7 +202,8 @@ class MainController(QObject):
             chord_progress=self.chord_progress,
             adaptive_chord_lessons=self.config['adaptive_chord_lessons'],
             adaptive_chord_lesson_limit=self.config[
-                'adaptive_chord_lesson_limit'])
+                'adaptive_chord_lesson_limit'],
+            learn_chord_modifiers=self.config['learn_chord_modifiers'])
 
         self.customisation_dialog = CustomisationDialog(
             self.config.raw, self._window,
@@ -375,6 +376,7 @@ class MainController(QObject):
         book_view.setAdaptiveChordLessons(config['adaptive_chord_lessons'])
         book_view.setAdaptiveChordLessonLimit(
             config['adaptive_chord_lesson_limit'])
+        book_view.setLearnChordModifiers(config['learn_chord_modifiers'])
         if self.chord_progress.storage.path != os.path.join(
                 config['user_dir'], 'chord-mastery.json'):
             self.chord_progress = ChordMasteryProgress(

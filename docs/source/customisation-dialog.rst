@@ -40,6 +40,11 @@ was unavailable because no supported device could be read, or failed for
 another reason. A new chord map is applied only after the complete snapshot
 has been read successfully; otherwise existing chord data is retained.
 
+Enable **Learn chord modifiers** (off by default) to show hints and underlines
+for modifier forms of loaded chords. Hold **Alt** (**Option** on macOS) when
+**Alternatives** appears in the Book View hint bar. See :ref:`chord-modifier-hints`
+for notation and examples. The setting takes effect immediately when saved.
+
 When **Limit number of chords per lesson** is checked, the Book View limits
 incomplete chords according to **Chords introduced per lesson**; uncheck it to
 show the full loaded chord list. The configured number is used again when the

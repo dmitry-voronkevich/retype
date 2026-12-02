@@ -2,7 +2,7 @@ import logging
 from qt import (QWidget, QVBoxLayout, QTextBrowser, QTextDocument, QUrl,
                 QTextCursor, QTextCharFormat, QTextFormat, QPainter, QPixmap,
                 QToolBar, QFont, QKeySequence, Qt, QApplication, pyqtSignal,
-                QSplitter, QSize, QGuiApplication)
+                QSplitter, QSize, QGuiApplication, QEvent, QKeyEvent)
 
 from typing import TYPE_CHECKING
 
@@ -11,6 +11,7 @@ from retype.ui.modeline import Modeline
 from retype.ui.chord_hint_bar import ChordHintBar
 from retype.ui.chord_highlighting import ChordHighlighting
 from retype.services.chord_detection import ValidatedChord
+from retype.services.chord_modifiers import build_chord_routes
 from retype.services.chords import WORD_RE
 from retype.services import (AdaptiveChordExposure, Autosave,
                              ChordMasteryProgress, ChordMasteryTracker,
@@ -192,7 +193,8 @@ class BookView(QWidget):
             parent=None,  # type: QWidget | None
             chord_progress=None,  # type: ChordMasteryProgress | None
             adaptive_chord_lessons=True,  # type: bool
-            adaptive_chord_lesson_limit=DEFAULT_LESSON_CHORD_LIMIT  # type: int
+            adaptive_chord_lesson_limit=DEFAULT_LESSON_CHORD_LIMIT,  # type: int
+            learn_chord_modifiers=False  # type: bool
     ):
         # type: (...) -> None
         super().__init__(parent)
@@ -205,6 +207,10 @@ class BookView(QWidget):
         self.autosave = None  # type: Autosave | None
         self.loaded_chords = chords or {}
         self.chords = {}  # active lesson chords, refreshed for each chapter
+        self.learn_chord_modifiers = False
+        self._chord_routes = None  # type: ChordRoutes | None
+        self._route_lesson_keys = None  # type: dict[str, frozenset[str]] | None
+        self._active_chord_routes = None  # type: ChordRoutes | None
         self.adaptive_chord_lessons = adaptive_chord_lessons
         self.adaptive_chord_lesson_limit = max(0,
                                                int(adaptive_chord_lesson_limit))
@@ -254,6 +260,7 @@ class BookView(QWidget):
         self.c_chordable.changed.connect(self.themeUpdate)
         self.c_not_chorded.changed.connect(self.themeUpdate)
         self.themeUpdate()
+        self.setLearnChordModifiers(learn_chord_modifiers)
 
         Keymap.notifier.changed.connect(
             lambda: keymapUpdate(self.actions, self))
@@ -301,7 +308,6 @@ class BookView(QWidget):
         self._main_win.maybeRestoreSplitterState('bookview')
 
         self.chord_hint_bar = ChordHintBar(self.chords, self)
-        self.chord_hint_bar.setObjectName('chord-hint-bar')
         self._active_teaching_keys = frozenset()
         self.stats_dock.validatedChordDetected.connect(
             self._announceValidatedChordFeedback)
@@ -580,13 +586,16 @@ class BookView(QWidget):
         # type: (BookView, str, int | None) -> bool
         """Validate a completed token against the loaded map and book cursor.
 
-        Dictionary lookup keeps chord-map normalization (lowercase), while the
-        actual output must exactly equal the word at this cursor, including
-        case. WORD_RE supplies the same word-boundary semantics used by hints.
+        The actual output must exactly equal the word at this cursor,
+        including case. WORD_RE supplies the same boundaries used by hints.
         """
-        if not isinstance(output, str) or cursor_pos is None or \
-           output.lower() not in self.chords or not isinstance(
-               getattr(self, 'tobetyped', None), str):
+        if not isinstance(output, str) or cursor_pos is None or not isinstance(
+                getattr(self, 'tobetyped', None), str):
+            return False
+        if self._active_chord_routes is not None:
+            if output not in self._active_chord_routes:
+                return False
+        elif output.lower() not in self.chords:
             return False
         for match in WORD_RE.finditer(self.tobetyped):
             if match.start() == cursor_pos:
@@ -601,15 +610,24 @@ class BookView(QWidget):
         previous_teaching = getattr(self, '_active_teaching_keys', frozenset())
         lesson = self.chord_exposure.select(
             self.loaded_chords, chapter_text,
-            full_chord_list=not self.adaptive_chord_lessons)
+            full_chord_list=not self.adaptive_chord_lessons,
+            word_keys=self._route_lesson_keys)
         self.chords = {key: self.loaded_chords[key] for key in lesson.hint_keys}
+        self._active_chord_routes = None
+        if self._chord_routes is not None and self._route_lesson_keys is not None:
+            active_keys = self.chords.keys()
+            self._active_chord_routes = {
+                word: self._chord_routes[word]
+                for word, keys in self._route_lesson_keys.items()
+                if not keys.isdisjoint(active_keys)
+            }
         self._active_teaching_keys = frozenset(lesson.teaching_keys)
         uncovered = ()
         if announce_new:
             uncovered = tuple(sorted(set(lesson.teaching_keys) - set(previous_teaching)))
         bar = getattr(self, 'chord_hint_bar', None)
         if bar is not None:
-            bar.setChords(self.chords)
+            bar.setChords(self.chords, self._active_chord_routes)
             self.updateChordHints()
         return uncovered
 
@@ -620,7 +638,15 @@ class BookView(QWidget):
 
     def _recordChordProgress(self, result):
         # type: (BookView, object) -> None
-        """Persist only validated successes, then expose the next target."""
+        """Persist only validated lesson-target successes, then refresh."""
+        if self._active_chord_routes is not None and \
+                isinstance(result, ValidatedChord):
+            # Timing cannot tell which route was used. Do not credit a
+            # modifier-only output to one of its possible base chords.
+            routes = self._active_chord_routes.get(result.word, ())
+            if not any(route.modifier is None and route.base_key in self.chords
+                       for route in routes):
+                return
         snapshot = self.chord_progress.record(result)
         if snapshot is not None:
             message_parts = []
@@ -667,9 +693,51 @@ class BookView(QWidget):
         self._refreshChordExposure(self._currentChapterText())
         self.applyChordHighlighting()
 
+    def setLearnChordModifiers(self, enabled):
+        # type: (BookView, bool) -> None
+        enabled = bool(enabled)
+        if enabled == self.learn_chord_modifiers:
+            return
+        self.learn_chord_modifiers = enabled
+        app = QApplication.instance()
+        if enabled:
+            app.installEventFilter(self)
+        else:
+            app.removeEventFilter(self)
+        self._rebuildChordRoutes()
+        self._refreshChordExposure(self._currentChapterText())
+        self.applyChordHighlighting()
+
+    def eventFilter(self, watched, event):
+        # type: (BookView, QObject, QEvent) -> bool
+        # Observe, rather than consume Alt events so normal shortcuts and
+        # editing still work. The console and book share this window.
+        kind = event.type()
+        if (kind == QEvent.Hide and watched is self) or \
+           (kind == QEvent.WindowDeactivate and watched is self.window()):
+            self.chord_hint_bar.setAltHeld(False)
+        elif kind in (QEvent.KeyPress, QEvent.KeyRelease) and \
+                isinstance(event, QKeyEvent) and event.key() == Qt.Key.Key_Alt and \
+                not event.isAutoRepeat() and self.isVisible() and \
+                isinstance(watched, QWidget) and watched.window() is self.window():
+            self.chord_hint_bar.setAltHeld(kind == QEvent.KeyPress)
+        return False
+
+    def _rebuildChordRoutes(self):
+        # type: (BookView) -> None
+        self._chord_routes = None
+        self._route_lesson_keys = None
+        if self.learn_chord_modifiers:
+            self._chord_routes = build_chord_routes(self.loaded_chords)
+            self._route_lesson_keys = {
+                word: frozenset(route.base_key for route in routes)
+                for word, routes in self._chord_routes.items()
+            }
+
     def setChords(self, chords):
         # type: (BookView, dict[str, object]) -> None
         self.loaded_chords = chords or {}
+        self._rebuildChordRoutes()
         self._refreshChordExposure(self._currentChapterText())
         self.applyChordHighlighting()
 
@@ -699,8 +767,11 @@ class BookView(QWidget):
     def applyChordHighlighting(self):
         # type: (BookView) -> None
         """Diff lesson/theme changes; retain all unaffected token formats."""
+        routes = self._active_chord_routes
+        keys = self.chords.keys() if routes is None else routes.keys()
         self.chord_highlighting.refresh(
-            self.chords, self.c_chordable.fg(), self.c_not_chorded.fg())
+            keys, self.c_chordable.fg(), self.c_not_chorded.fg(),
+            exact=routes is not None)
         self._reapplyCaseMistakeFormats()
 
     def anchorClicked(self, link):
@@ -1058,7 +1129,8 @@ class BookView(QWidget):
 
 if TYPE_CHECKING:
     from qt import (  # noqa: F401
-        QPaintEvent, QKeyEvent, QWheelEvent, QIcon, QAction)
+        QPaintEvent, QWheelEvent, QIcon, QAction, QObject)
+    from retype.services.chord_modifiers import ChordRoutes  # noqa: F401
     from retype.ui import MainWin  # noqa: F401
     from retype.controllers import MainController  # noqa: F401
     from typing import Union, Callable, Dict, TypedDict, Never  # noqa: F401
