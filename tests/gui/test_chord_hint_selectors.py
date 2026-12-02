@@ -35,6 +35,7 @@ def test_markers_count_visible_positions_and_repeated_words(bar):
     assert 'did → d+i ▾2' in visible
     assert 'did → d+i ▾3' in visible
     assert 'had → h+s | [L←] ▾4' in visible
+    assert 'Actions: [L←]' in visible
     assert '▾1' not in visible
     description = bar.hints_label.accessibleDescription()
     assert 'Hint 2, did' in description and 'hold Alt+2 or Alt+T' in description

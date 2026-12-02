@@ -179,6 +179,13 @@ class ChordHintBar(QWidget):
                 cap, spoken = self._action(modifier)
                 suffix = ' | ' + escape(cap)
                 actions[cap] = spoken
+            if self.routes and not selected_word:
+                for route in self.routes.get(word, ()):
+                    route_modifier = (route.modifier
+                                      if isinstance(route, ChordRoute) else None)
+                    if route_modifier:
+                        cap, spoken = self._action(route_modifier)
+                        actions[cap] = spoken
             marker = ''
             description = f'Hint {index}, {word}; word order: {word_order}'
             if spoken:
