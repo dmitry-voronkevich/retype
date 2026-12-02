@@ -194,21 +194,28 @@ lesson. They are not separate mastery targets, and a modifier-only word does
 not count toward a base chord's mastery: timing cannot determine which route
 produced the word.
 
-Read ``chord | modifier`` as the base chord followed by the modifier notation.
-For example, a loaded ``d+o`` for ``do`` gives ``d+o | Lleft`` for ``did``. A
-loaded ``has`` chord gives a past-tense route to ``had``. A direct chord, if
-available, is shown first. Hover over **Alternatives** for guidance; hold
-**Alt** (**Option** on macOS) to replace upcoming-word hints with the current
-word's routes. Release it to restore the upcoming-word hints. If a word has
-only one route, the upcoming hints stay as they are.
+Read ``chord | [action]`` as the base chord followed by a modifier keycap.
+For example, a loaded ``d+o`` for ``do`` gives ``d+o | [L←]`` for ``did``.
+A loaded ``has`` chord also gives a past-tense route to ``had``. A direct
+chord, if available, is shown first.
 
-The hints use ``Rdown`` (``R↓``) for plural and other ``-s`` forms such as
-``works``, ``Ldown`` (``L↓``) for present participles such as ``working``,
-``Lleft`` for past tense, ``Rright`` for comparatives, and ``Shift`` for
-capitalizing the initial letter. The arrows refer to tilting the pinky
-switches toward you, not pressing them into the device. Custom layouts can
-map the actions differently. retype does not change how the keyboard types or
-rewrite a word for you.
+An indexed triangle such as ``▾2`` beside a hint means that hint has multiple
+routes; the number is its position among visible hints, not the number of
+routes. Hold **Alt** (**Option** on macOS) or **Alt+A** for the first visible
+hint, **Alt+2** or **Alt+T** for the second, and **Alt+3** or **Alt+4** for
+later hints. Release the number or letter to return to the first hint, or
+release Alt to restore the upcoming hints. If the selected hint has only one
+route, the upcoming hints stay visible. The A/T aliases may depend on your
+keyboard layout; numeric shortcuts remain available.
+
+Keycaps show ``[R↓]`` for right pinky down (plural and other ``-s`` forms),
+``[L↓]`` for left pinky down (present participles), ``[L←]`` for left pinky
+left (past tense), ``[R→]`` for right pinky right (comparative), and
+``[⇧ Shift]`` for initial capitals. The down arrows mean tilting the pinky
+switches toward you, not pressing them into the device. The action legend and
+accessible descriptions spell out these meanings; text replaces unavailable
+symbols. Custom layouts can map actions differently. retype does not rewrite a
+word for you.
 
 This is limited English spelling support, not a complete firmware dictionary.
 retype uses its own spelling rules and a small, explicitly supported set of

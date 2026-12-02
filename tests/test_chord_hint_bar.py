@@ -70,8 +70,8 @@ def test_all_listed_hints_have_aligned_semantic_dual_rows():
     bar.update_("hello world again", 0)
     markup = bar.hints_label.text()
     assert markup.count('class="chord-hint"') == 3
-    assert markup.count('class="chord-word-order"') == 6
-    assert markup.count('class="chord-device-order"') == 6
+    assert markup.count('class="chord-word-order"') == 3
+    assert markup.count('class="chord-device-order"') == 3
     assert "hello → h+e+l+o" in markup
     assert "o+e+h+l" in markup
     assert "world → w+o+r+l+d" in markup
