@@ -42,6 +42,7 @@ class ChordHintBar(QWidget):
         self._offset = 0
         self._alt_held = False
         self._selectors = []
+        self._columns = 1
 
         self.hints_label = QLabel(self)
         self.hints_label.setTextFormat(Qt.TextFormat.RichText)
@@ -68,6 +69,7 @@ class ChordHintBar(QWidget):
         qss = Theme.getQss('BookView.ChordHintBar').replace(
             'BookView.ChordHintBar', 'QWidget#chord-hint-bar, QLabel')
         self.setStyleSheet(qss)
+        self._columns = self._columnCount(self.width())
         self._refresh()
 
     def setChords(self, chords: dict[str, object],
@@ -80,7 +82,7 @@ class ChordHintBar(QWidget):
         self._refresh()
 
     def setAltHeld(self, held):
-        if not self.routes:
+        if not self.chords:
             held = False
         if self._alt_held == held and (held or not self._selectors):
             return
@@ -105,11 +107,34 @@ class ChordHintBar(QWidget):
         selected_word = None
         if self._alt_held and selected <= len(hints):
             word = hints[selected - 1][0]
-            choices = self.routes.get(word, ()) if self.routes else ()
+            choices = self._routes_for(word)
             if len(choices) > 1:
                 selected_word = (selected, word)
                 hints = [(word, route, i == 0) for i, route in enumerate(choices)]
         self._render(hints, selected_word, selected if self._alt_held else None)
+
+    def _routes_for(self, word):
+        if self.routes is not None:
+            return self.routes.get(word, ())
+        chord = self.chords.get(word.lower())
+        if chord is None:
+            return ()
+        return tuple(ChordRoute(word.lower(), item) for item in
+                     (chord, *getattr(chord, 'alternatives', ())))
+
+    def _columnCount(self, available_width):
+        # Preserve side-by-side previews where there is room without forcing
+        # four cells into a narrow panel or an enlarged font.
+        width = max(1, self.fontMetrics().horizontalAdvance(
+            'word order: abcdef → a+b+c') + 32)
+        return max(1, min(MAX_HINTS, (available_width - 12) // width))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        columns = self._columnCount(event.size().width())
+        if columns != self._columns:
+            self._columns = columns
+            self._refresh()
 
     def upcomingHints(self, line, offset):
         """Return known upcoming words in visible order, including duplicates."""
@@ -152,6 +177,7 @@ class ChordHintBar(QWidget):
         device_color = escape(self.c_device_order.fg().name())
         active_color = escape(self.c_active.fg().name())
         lines = []
+        cells = []
         accessible = [ORDER_HELP]
         actions = {}
         has_markers = False
@@ -187,7 +213,7 @@ class ChordHintBar(QWidget):
                 description += '; ' + spoken
             if device_order is not None:
                 description += '; device order: ' + device_order
-            if not selected_word and self.routes and len(self.routes.get(word, ())) > 1:
+            if not selected_word and len(self._routes_for(word)) > 1:
                 has_markers = True
                 marker = f' ▾{index}'
                 description += f'; alternatives available, hold {selector_help(index)}'
@@ -196,13 +222,15 @@ class ChordHintBar(QWidget):
             top = f'{escape(word)} → {escape(word_order)}{suffix}{escape(marker)}'
             if active:
                 top = f'<b>{top}</b>'
-            # Separate paragraphs can wrap at any width, unlike a fixed four-column table.
             line = (f'<span class="chord-word-order" style="color:{word_color}">'
                     f'word order: </span><span style="color:{color}">{top}</span>')
             if device_order is not None:
                 line += (f'<br/><span class="chord-device-order" style="color:{device_color}">'
                          f'device order: {escape(device_order)}{suffix}</span>')
-            lines.append(f'<p class="chord-hint" role="group">{line}</p>')
+            cells.append(f'<td valign="top"><p class="chord-hint" role="group">{line}</p></td>')
+        rows = ''.join('<tr>' + ''.join(cells[i:i + self._columns]) + '</tr>'
+                       for i in range(0, len(cells), self._columns))
+        lines.append(f'<table width="100%" cellspacing="4" cellpadding="0">{rows}</table>')
         if actions:
             action_text = 'Actions: ' + ' · '.join(f'{cap} {text}' for cap, text in actions.items())
             lines.append(f'<p>{escape(action_text)}</p>')

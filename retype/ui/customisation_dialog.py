@@ -2748,6 +2748,7 @@ class ChordMasterySection(QWidget):
         self._save_failed = False
         self._selected_keys = set()  # type: set[str]
         self._syncing_table = False
+        self._rendered_rows = None
         self._sort_column = 3
         self._sort_order = Qt.SortOrder.AscendingOrder
 
@@ -3107,6 +3108,7 @@ class ChordMasterySection(QWidget):
         # type: (ChordMasterySection) -> None
         chords = self._loadedChords()
         if not chords:
+            self._rendered_rows = None
             self._setWrappedText(self.summary, 'No loaded chords yet.')
             if self.progress is not None and getattr(
                     self.progress.storage, 'malformed_entries', 0):
@@ -3153,6 +3155,18 @@ class ChordMasterySection(QWidget):
 
         valid_keys = {row['key'] for row in rows}
         self._selected_keys.intersection_update(valid_keys)
+        # Building thousands of QTableWidgetItems and measuring every row is
+        # expensive. Keep existing items when all displayed data is unchanged;
+        # progress, overrides, ordering, selection and device-order tooltips are
+        # included so real updates still repaint immediately.
+        signature = tuple((row['key'], row['progress'], row['selected'],
+                           getattr(row['chord'], 'device_order', row['key']))
+                          for row in rows)
+        if signature == self._rendered_rows:
+            self._syncBulkActions()
+            self.confirmation.setVisible(bool(self._undo_stack))
+            return
+        self._rendered_rows = signature
         self._syncing_table = True
         self.table.blockSignals(True)
         try:
