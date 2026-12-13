@@ -32,7 +32,8 @@ atomic replacement. It retains up to eight scored outcomes per word, up to 128
 normalized substitution pairs, five usable pace samples and a JSON day-plan
 checkpoint supplied by the integration. The integration owns the checkpoint's
 schema and must include the local day, selected sentences, elapsed active time
-and last completed sentence. Unsupported or unreadable files stay untouched;
-callers must surface ``error`` when loading or saving fails. A store instance
+and last completed sentence. Unsupported, unreadable or externally changed
+files stay untouched; callers must surface ``error`` when loading or saving
+fails. A store instance
 must be loaded before use; save also checks an existing file before its first
 write. This state does not touch book progress or ``chord-mastery.json``.

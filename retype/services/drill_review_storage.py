@@ -1,4 +1,5 @@
 """Versioned local persistence for daily drill review state."""
+import hashlib
 import json
 import math
 import os
@@ -18,7 +19,8 @@ def _day(value):
 
 
 def _read(data):
-    if not isinstance(data, dict) or data.get('version') != VERSION:
+    if not isinstance(data, dict) or type(data.get('version')) is not int or \
+       data['version'] != VERSION:
         raise ValueError('unsupported drill state version')
     if set(data) != {'version', 'reviews', 'pairs', 'paces', 'day_plan'}:
         raise ValueError('unsupported drill state fields')
@@ -55,6 +57,7 @@ def _read(data):
         raise ValueError('invalid pace')
     if data['day_plan'] is not None and not isinstance(data['day_plan'], dict):
         raise ValueError('invalid day plan')
+    json.dumps(data['day_plan'], allow_nan=False)
     state.paces = paces
     state.day_plan = data['day_plan']
     return state
@@ -73,6 +76,18 @@ def _data(state):
             'paces': state.paces, 'day_plan': state.day_plan}
 
 
+def _fingerprint(path):
+    try:
+        with open(path, 'rb') as source:
+            return hashlib.sha256(source.read()).digest()
+    except FileNotFoundError:
+        return None
+
+
+def _reject_constant(value):
+    raise ValueError('invalid JSON constant: ' + value)
+
+
 class DrillReviewStorage:
     """Preserve unreadable or future files instead of replacing their data."""
 
@@ -81,15 +96,20 @@ class DrillReviewStorage:
         self.writable = True
         self.error = None
         self._loaded = False
+        self._fingerprint = None
 
     def load(self):
         self._loaded = True
         try:
-            with open(self.path, encoding='utf-8') as source:
-                return _read(json.load(source))
+            with open(self.path, 'rb') as source:
+                raw = source.read()
+            self._fingerprint = hashlib.sha256(raw).digest()
+            return _read(json.loads(raw, parse_constant=_reject_constant))
         except FileNotFoundError:
+            self._fingerprint = None
             return DrillState()
-        except (OSError, ValueError, TypeError, KeyError, OverflowError) as error:
+        except (OSError, ValueError, TypeError, KeyError, OverflowError,
+                RecursionError) as error:
             self.writable = False
             self.error = str(error)
             return DrillState()
@@ -113,11 +133,21 @@ class DrillReviewStorage:
                 target.write(payload)
                 target.flush()
                 os.fsync(target.fileno())
+            if _fingerprint(self.path) != self._fingerprint:
+                self.writable = False
+                raise ValueError('drill state changed on disk; preserving it')
             os.replace(temporary, self.path)
+            self._fingerprint = hashlib.sha256(payload.encode('utf-8')).digest()
+            self.error = None
             return True
-        except (OSError, ValueError, TypeError, KeyError, OverflowError) as error:
+        except (OSError, ValueError, TypeError, KeyError, OverflowError,
+                RecursionError) as error:
             self.error = str(error)
             return False
         finally:
             if temporary and os.path.exists(temporary):
-                os.unlink(temporary)
+                try:
+                    os.unlink(temporary)
+                except OSError as error:
+                    self.error = '{}; temporary-file cleanup failed: {}'.format(
+                        self.error or 'Unable to save drill state', error)

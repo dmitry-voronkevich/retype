@@ -79,8 +79,8 @@ def offered(state, word, day):
 def select_due(state, eligible, representable, frequencies, day):
     """Return deterministic priority order with reserved coverage positions.
 
-    Frequencies are nonnegative corpus occurrence counts; powers-of-two bands
-    keep exceptionally common words from dominating a tie indefinitely.
+    Frequencies are nonnegative corpus occurrence counts in powers-of-two
+    bands. Reserved positions provide coverage independent of frequency.
     """
     words = [word for word in set(eligible) & set(representable)
              if state.reviews.get(word, Review()).due is None or
@@ -91,18 +91,22 @@ def select_due(state, eligible, representable, frequencies, day):
         misses = review.outcomes.count('miss')
         rate = Fraction(misses, len(review.outcomes)) if review.outcomes else 0
         frequency = max(0, frequencies.get(word, 0))
-        return (review.due or date.min, -rate, -frequency.bit_length(), word)
+        return (review.due or day, -rate, -frequency.bit_length(), word)
 
     def waiting(word):
         review = state.reviews.get(word, Review())
         return (review.last_offer or date.min, priority(word))
 
+    priority_order = iter(sorted(words, key=priority))
+    waiting_order = iter(sorted(words, key=waiting))
+    remaining = set(words)
     ordered = []
-    while words:
+    while remaining:
         position = len(ordered) + 1
-        chosen = min(words, key=waiting if position == 1 or position % 4 == 0
-                     else priority)
-        words.remove(chosen)
+        choices = waiting_order if position == 1 or position % 4 == 0 \
+            else priority_order
+        chosen = next(word for word in choices if word in remaining)
+        remaining.remove(chosen)
         ordered.append(chosen)
     return ordered
 

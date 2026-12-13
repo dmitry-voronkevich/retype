@@ -9,10 +9,12 @@ from retype.services.drill_review_storage import DrillReviewStorage
 
 
 def test_approved_plan_joins_loaded_words_to_effective_mastery(tmp_path):
+    storage = ChordMasteryStorage(str(tmp_path))
+    assert storage.save({'the': 10, 'and': 10},
+                        {'and': False, 'time': True, 'wallpaper': True})
     mastery = ChordMasteryProgress(ChordMasteryStorage(str(tmp_path)))
-    mastery.set_manual_overrides({'the': True, 'and': False, 'wallpaper': True})
     loaded = {'the': ['t', 'h'], 'and': ['a', 'n'], 'time': ['t', 'm']}
-    assert learned_words(loaded, mastery.all_progress()) == {'the'}
+    assert learned_words(loaded, mastery.all_progress()) == {'the', 'time'}
 
 
 def test_approved_plan_ladder_hints_misses_and_one_grade_per_day():
@@ -67,7 +69,23 @@ def test_approved_plan_reserves_long_waiting_representable_words():
     offered(state, 'wallpaper', day)
     assert select_due(state, words, words - {'work'}, {}, day)[0] == 'yellow'
     state.reviews['time'].due = day - timedelta(days=1)
-    assert select_due(state, words, words - {'work'}, {'the': 1000}, day)[1] == 'time'
+    assert select_due(state, words, words, {'work': 1000}, day)[1] == 'time'
+    tied = DrillState(reviews={
+        'and': Review(due=day, last_offer=day,
+                      outcomes=['miss', 'miss', 'clean', 'clean', 'clean', 'clean']),
+        'the': Review(due=day, last_offer=day, outcomes=['miss']),
+        'time': Review(due=day, last_offer=day),
+        'yellow': Review(due=day, last_offer=day),
+        'wallpaper': Review(due=day, last_offer=day - timedelta(days=1)),
+    })
+    assert select_due(tied, tied.reviews, tied.reviews,
+                      {'yellow': 100, 'time': 1}, day) == [
+                          'wallpaper', 'the', 'and', 'yellow', 'time']
+    del tied.reviews['the']
+    del tied.reviews['and']
+    assert select_due(tied, tied.reviews, tied.reviews,
+                      {'yellow': 100, 'time': 1}, day) == [
+                          'wallpaper', 'yellow', 'time']
 
 
 def test_approved_plan_atomic_store_preserves_review_and_incompatible_files(tmp_path, monkeypatch):
@@ -90,10 +108,35 @@ def test_approved_plan_atomic_store_preserves_review_and_incompatible_files(tmp_
         assert not storage.save(state)
     assert path.read_bytes() == original
     assert sorted(item.name for item in tmp_path.iterdir()) == ['daily-drill.json']
-    for contents in ('{"version": 99}', '{not json'):
+    external = b'{"version": 99}'
+    path.write_bytes(external)
+    assert not storage.save(state)
+    assert path.read_bytes() == external
+    assert 'changed on disk' in storage.error
+    for contents in ('{"version": 99}', '{not json',
+                     '{"version":true,"reviews":{},"pairs":[],"paces":[],'
+                     '"day_plan":null}',
+                     '{"version":1.0,"reviews":{},"pairs":[],"paces":[],'
+                     '"day_plan":null}',
+                     '{"version":1,"reviews":{},"pairs":[],"paces":[],'
+                     '"day_plan":{"value":NaN}}', '[' * 2000 + ']' * 2000):
         path.write_text(contents)
         blocked = DrillReviewStorage(str(tmp_path))
         assert not blocked.save(state)
         assert blocked.error
         assert path.read_text() == contents
     assert not (tmp_path / 'chord-mastery.json').exists()
+    path.unlink()
+    missing = DrillReviewStorage(str(tmp_path))
+    missing.load()
+    path.write_bytes(external)
+    assert not missing.save(state)
+    assert path.read_bytes() == external
+    path.unlink()
+    cleanup = DrillReviewStorage(str(tmp_path))
+    with monkeypatch.context() as patch:
+        patch.setattr('retype.services.drill_review_storage.os.replace', fail_replace)
+        patch.setattr('retype.services.drill_review_storage.os.unlink', fail_replace)
+        assert not cleanup.save(state)
+        assert 'replacement failed' in cleanup.error
+        assert 'cleanup failed' in cleanup.error
