@@ -61,8 +61,10 @@ def score(state, word, day, outcome, observed=None):
         interval = 1
         review.rung = 0
         pair = (word, observed)
-        if pair in state.pairs or len(state.pairs) < PAIR_LIMIT:
-            state.pairs[pair] = state.pairs.get(pair, 0) + 1
+        count = state.pairs.pop(pair, 0)
+        if not count and len(state.pairs) >= PAIR_LIMIT:
+            del state.pairs[next(iter(state.pairs))]
+        state.pairs[pair] = count + 1
     review.due = day + timedelta(days=interval)
     review.last_scored = day
     review.outcomes = (review.outcomes + [outcome])[-OUTCOME_LIMIT:]

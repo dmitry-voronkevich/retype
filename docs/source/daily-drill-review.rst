@@ -30,7 +30,8 @@ the initial drill mean those validated attempts are hinted, not clean.
 ``DrillReviewStorage`` writes a separate versioned ``daily-drill.json`` with an
 atomic replacement. It retains up to eight scored outcomes per word, up to 128
 normalized substitution pairs, five usable pace samples and a JSON day-plan
-checkpoint supplied by the integration. The integration owns the checkpoint's
+checkpoint supplied by the integration. The pair limit retains the most
+recently observed pairs; an evicted pair's older count is lost. The integration owns the checkpoint's
 schema and must include the local day, selected sentences, elapsed active time
 and last completed sentence. Unsupported or unreadable files stay untouched.
 Retype instances serialize the final change check and replacement with a

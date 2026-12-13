@@ -74,7 +74,7 @@ def _data(state):
                                'last_offer': iso(item.last_offer),
                                'outcomes': item.outcomes}
                         for word, item in state.reviews.items()},
-            'pairs': [[*pair, count] for pair, count in sorted(state.pairs.items())],
+            'pairs': [[*pair, count] for pair, count in state.pairs.items()],
             'paces': state.paces, 'day_plan': state.day_plan}
 
 
