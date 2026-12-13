@@ -6,6 +6,8 @@ import os
 import tempfile
 from datetime import date
 
+from qt import QLockFile
+
 from retype.services.drill_review import (DrillState, Review, INTERVALS,
                                          OUTCOME_LIMIT, PAIR_LIMIT, PACE_LIMIT)
 
@@ -120,12 +122,14 @@ class DrillReviewStorage:
         if not self.writable:
             return False
         temporary = None
+        lock = QLockFile(self.path + '.lock')
+        locked = False
         try:
             data = _data(state)
             _read(data)
             payload = json.dumps(data, ensure_ascii=False, allow_nan=False,
-                                 indent=2, sort_keys=True)
-            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
+                                 indent=2, sort_keys=True).encode('utf-8')
+            with tempfile.NamedTemporaryFile(mode='wb',
                                              dir=os.path.dirname(self.path),
                                              prefix='.daily-drill-',
                                              delete=False) as target:
@@ -133,11 +137,14 @@ class DrillReviewStorage:
                 target.write(payload)
                 target.flush()
                 os.fsync(target.fileno())
+            locked = lock.tryLock(0)
+            if not locked:
+                raise OSError('drill state is locked by another instance')
             if _fingerprint(self.path) != self._fingerprint:
                 self.writable = False
                 raise ValueError('drill state changed on disk; preserving it')
             os.replace(temporary, self.path)
-            self._fingerprint = hashlib.sha256(payload.encode('utf-8')).digest()
+            self._fingerprint = hashlib.sha256(payload).digest()
             self.error = None
             return True
         except (OSError, ValueError, TypeError, KeyError, OverflowError,
@@ -145,6 +152,8 @@ class DrillReviewStorage:
             self.error = str(error)
             return False
         finally:
+            if locked:
+                lock.unlock()
             if temporary and os.path.exists(temporary):
                 try:
                     os.unlink(temporary)

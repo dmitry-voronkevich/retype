@@ -1,6 +1,8 @@
 """The approved daily-drill plan specifies review dates and local isolation."""
 from datetime import date, timedelta
 
+from qt import QLockFile
+
 from retype.services.chord_lessons import ChordMasteryProgress, ChordMasteryStorage
 from retype.services.drill_review import (DrillState, Review, add_pace,
                                           learned_words, offered, score,
@@ -69,6 +71,7 @@ def test_approved_plan_reserves_long_waiting_representable_words():
     offered(state, 'wallpaper', day)
     assert select_due(state, words, words - {'work'}, {}, day)[0] == 'yellow'
     state.reviews['time'].due = day - timedelta(days=1)
+    offered(state, 'work', day)
     assert select_due(state, words, words, {'work': 1000}, day)[1] == 'time'
     tied = DrillState(reviews={
         'and': Review(due=day, last_offer=day,
@@ -98,14 +101,29 @@ def test_approved_plan_atomic_store_preserves_review_and_incompatible_files(tmp_
     state.day_plan = {'day': day.isoformat(), 'sentence': 2, 'active_seconds': 62}
     storage = DrillReviewStorage(str(tmp_path))
     assert storage.save(state)
+    competing = DrillReviewStorage(str(tmp_path))
+    competing_state = competing.load()
+    state.day_plan['sentence'] = 3
+    assert storage.save(state)
+    assert not competing.save(competing_state)
+    assert 'changed on disk' in competing.error
     assert DrillReviewStorage(str(tmp_path)).load() == state
     path = tmp_path / 'daily-drill.json'
     original = path.read_bytes()
+    lock = QLockFile(str(path) + '.lock')
+    assert lock.tryLock(0)
+    try:
+        assert not storage.save(state)
+        assert 'locked' in storage.error
+        assert path.read_bytes() == original
+    finally:
+        lock.unlock()
     with monkeypatch.context() as patch:
         def fail_replace(*args):
             raise OSError('replacement failed')
         patch.setattr('retype.services.drill_review_storage.os.replace', fail_replace)
         assert not storage.save(state)
+        assert 'replacement failed' in storage.error
     assert path.read_bytes() == original
     assert sorted(item.name for item in tmp_path.iterdir()) == ['daily-drill.json']
     external = b'{"version": 99}'
