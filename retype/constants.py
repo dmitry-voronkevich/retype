@@ -150,7 +150,7 @@ RETYPE_BUILDDATE_STR = getBuilddate()
 RETYPE_BUILDDATE_DESC = f' built @ {RETYPE_BUILDDATE_STR}' \
     if RETYPE_BUILDDATE_STR else ''
 RETYPE_REPOSITORY_URL = "https://www.github.com/plu5/retype"
-RETYPE_ISSUE_TRACKER_URL = "https://www.github.com/plu5/retype/issues"
+RETYPE_ISSUE_TRACKER_URL = "https://github.com/dmitry-voronkevich/retype/issues"
 RETYPE_DOCUMENTATION_URL = "https://retype.readthedocs.io/"
 
 
