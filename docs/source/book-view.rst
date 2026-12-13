@@ -226,3 +226,29 @@ common base forms. The
 are publicly viewable, but no redistribution license or permission was found,
 so their contents are not bundled with retype. Only single-modifier routes from loaded
 chords are inferred; combinations of several modifiers are not inferred.
+
+Daily Drill
+-----------
+
+With a book open and learned direct-output chords loaded, choose **File → Daily
+Drill** to practise due words in excerpts from the configured local EPUB shelf.
+Retype shows the source book, author and chapter for each excerpt. Later
+chapters are eligible and may contain spoilers. Sentence indexing and review
+history stay local.
+
+The drill shows chord hints throughout. Validated hinted reviews keep their
+current spacing; a rapid, intact different known output at a word delimiter may
+be recorded as a probable substitution. These observations do not identify a
+physical chord and are not a complete mistake count. **Review details** shows
+usable-sentence frequency, lifetime validated uses, recent outcomes and
+recorded probable substitutions. Words with no usable local sentence remain
+due and are available from **Unavailable words**.
+
+The timer starts with typing and stops after 15 active minutes. It pauses on
+focus loss, after 30 seconds of inactivity, and with **Pause**; typing resumes
+the clock after focus or idle pauses. **Return to book** saves the current
+sentence checkpoint and returns to the original book and typing draft. Opening
+the drill again on the same local day resumes from the last complete sentence
+with the remaining time. Skip, fill and cursor or chapter navigation are
+disabled during a drill. Ordinary book progress is stored separately from drill
+review state.

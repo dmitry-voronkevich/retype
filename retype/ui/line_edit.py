@@ -149,6 +149,7 @@ class _LineEdit(QPlainTextEdit):
 
         # used for textEdited signal logic
         self._isUserModified = False  # type: bool
+        self._user_key_event = None
 
         self.setContentsMargins(0, 0, 0, 0)
         self.document().setDocumentMargin(3)
@@ -216,13 +217,17 @@ class _LineEdit(QPlainTextEdit):
 
     def keyPressEvent(self, e):
         # type: (_LineEdit, QKeyEvent) -> None
-        if e.key() in [Qt.Key.Key_Return, Qt.Key.Key_Enter]:
-            self.returnPressed.emit()
-        if e.text():
-            self._isUserModified = True
-        self.wrapper.passed = True
-        self.wrapper.keyPressEvent(e)
-        super().keyPressEvent(e)
+        self._user_key_event = e
+        try:
+            if e.key() in [Qt.Key.Key_Return, Qt.Key.Key_Enter]:
+                self.returnPressed.emit()
+            if e.text():
+                self._isUserModified = True
+            self.wrapper.passed = True
+            self.wrapper.keyPressEvent(e)
+            super().keyPressEvent(e)
+        finally:
+            self._user_key_event = None
 
     def transferFocus(self, e):
         # type: (_LineEdit, QKeyEvent) -> None

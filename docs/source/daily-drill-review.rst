@@ -3,8 +3,8 @@
 Daily drill review state
 ========================
 
-The review scheduler is a domain service; it does not yet expose a drill in the
-application. Its caller joins the normalized **direct-output** keys of loaded
+The Daily Drill integration uses the review scheduler as a domain service. Its
+caller joins the normalized **direct-output** keys of loaded
 chords with ``ChordMasteryProgress.all_progress()`` using ``learned_words``.
 Manual mastery overrides remain authoritative. Modifier-only forms do not
 supply direct-output keys. Missing keys leave review history intact but are not

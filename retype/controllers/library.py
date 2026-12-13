@@ -325,6 +325,19 @@ class BookWrapper(object):
         return {'html': html, 'plain': plain, 'len': len(plain),
                 'links': links, 'images': images}
 
+    def drillChapters(self):
+        """Yield one rendered spine chapter at a time on the Qt thread."""
+        if not self._unparsed_chapters:
+            self._getItems(self._book)
+        for index, chapter in enumerate(self._unparsed_chapters):
+            if 'nav' in chapter.properties:
+                continue
+            if self._chapters:
+                parsed = self._chapters[index]
+            else:
+                parsed = self.__parseChapterContent(chapter)
+            yield index, parsed
+
     @property
     def chapters(self):
         # type: (BookWrapper) -> list[Chapter]

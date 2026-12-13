@@ -9,6 +9,7 @@ from retype.services.platform import platform_policy
 
 
 @keymap('Menu.quit', K(platform_policy.quit_shortcuts()))
+@keymap('Menu.dailyDrill', K())
 @keymap('Menu.setViewByEnum', K([], {'1': ['Ctrl+1'], '2': ['Ctrl+2']}))
 @keymap('Menu.showCustomisationDialog', K(platform_policy.preferences_shortcuts()))
 @keymap('Menu.toggleConsoleWindow', K())
@@ -37,6 +38,12 @@ class MenuController(QObject):
         helpMenu = self._menu.addMenu('&Help')
 
         self.actions = {
+            'Menu.dailyDrill': {
+                'widget': fileMenu,
+                'name': 'Daily Drill',
+                'func': lambda: self.controller.startDailyDrill(),
+                'icon': 'open_book',
+            },
             'Menu.quit': {
                 'widget': fileMenu,
                 'name': 'Quit retype' if platform_policy.is_macos else '&Quit',
