@@ -51,6 +51,13 @@ def test_approved_plan_starts_and_resumes_from_shelf(controller, qtbot):
         assert controller.drill_launcher.session_view is None
         controller.setView(view)
         assert view.book is None and view.display.document().toPlainText() == ''
+        modeline = view.modeline
+        assert modeline.title.text() == 'No book loaded'
+        assert modeline.t_group.toolTip() == ''
+        for label in (modeline.line_pos, modeline.cursor_pos, modeline.chap_pos,
+                      modeline.viewed_chap_pos, modeline.chap_total,
+                      modeline.chap_total_dupe, modeline.progress):
+            assert label.text() == '0'
         controller.setView(shelf)
 
 

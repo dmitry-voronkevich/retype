@@ -426,6 +426,9 @@ class DrillSessionView(QObject):
             self.view.viewed_chapter_pos = 0
             self.view.tobetyped = self.view.current_line = ''
             self.view.tobetyped_list = []
+            self.view.modeline.update_(title='No book loaded', path='',
+                                       cursor_pos=0, line_pos=0, chap_pos=0,
+                                       viewed_chap_pos=0, chap_total=0, progress=0)
             self.view.updateChordHints()
             self.view.updateToolbarActions()
         if self._old_view is not self.view:
