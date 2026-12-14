@@ -616,12 +616,21 @@ class BookView(QWidget):
         # type: (BookView, str, bool) -> tuple[str, ...]
         """Apply the domain lesson selection without involving presentation."""
         if self.drill_context is not None:
+            self.drill_context.sync_targets()
             self.chords = {key: self.loaded_chords[key]
                            for key in self.drill_context.targets
                            if key in self.loaded_chords}
-            self._active_chord_routes = None
+            routes = build_chord_routes(self.chords)
+            self._active_chord_routes = {
+                word: tuple(route for route in options if route.modifier is None and
+                            route.base_key == self.drill_context.direct_outputs.get(word))
+                for word, options in routes.items()
+                if word in self.drill_context.direct_outputs
+            }
+            self._active_chord_routes = {word: options for word, options in
+                                         self._active_chord_routes.items() if options}
             self._active_teaching_keys = frozenset()
-            self.chord_hint_bar.setChords(self.chords, None)
+            self.chord_hint_bar.setChords(self.chords, self._active_chord_routes)
             self.updateChordHints()
             return ()
         previous_teaching = getattr(self, '_active_teaching_keys', frozenset())
@@ -805,6 +814,8 @@ class BookView(QWidget):
     def setChords(self, chords):
         # type: (BookView, dict[str, object]) -> None
         self.loaded_chords = chords or {}
+        if self.drill_context is not None:
+            self.drill_context._loaded_chords = None
         self._rebuildChordRoutes()
         self._refreshChordExposure(self._currentChapterText())
         self.applyChordHighlighting()
@@ -816,6 +827,9 @@ class BookView(QWidget):
 
     def setSource(self, chapter):
         # type: (BookView, Chapter) -> None
+        service = getattr(self._console, 'highlighting_service', None)
+        if service is not None:
+            service.resetDocument()
         self._case_mistake_formats = {}
         document = QTextDocument()
         document.setHtml(chapter['html'])

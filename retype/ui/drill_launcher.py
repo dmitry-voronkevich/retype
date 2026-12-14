@@ -1,27 +1,17 @@
 """Prepare a Daily Drill from the local shelf and open it in BookView."""
 from datetime import date
+from types import SimpleNamespace
 
 from qt import QObject, QProgressDialog, QTimer, Qt
 
 from retype.controllers.library import BookWrapper, LibraryItem
-from retype.services.chords import WORD_RE
+from retype.services.drill_input import direct_outputs
 from retype.services.drill_indexer import DrillIndexer
 from retype.services.drill_review import learned_words, select_due
 from retype.services.drill_review_storage import DrillReviewStorage
 from retype.services.drill_session import validate_plan
 from retype.services.drill_shelf import DrillShelfScan
 from retype.ui.drill_session_view import DrillSessionView, show_missing_words
-
-
-def direct_outputs(chords):
-    outputs = {}
-    for key, chord in chords.items():
-        for route in (chord, *getattr(chord, 'alternatives', ())):
-            output = getattr(route, 'output', None) or key
-            if isinstance(output, str) and WORD_RE.fullmatch(output) and \
-               output.lower() == key:
-                outputs[output] = key
-    return outputs
 
 
 class DrillLauncher(QObject):
@@ -33,6 +23,8 @@ class DrillLauncher(QObject):
         self.indexer = None
         self.progress = None
         self.session_view = None
+        self._jobs = set()
+        self._incomplete = False
         self._opening = QTimer(self)
         self._opening.setSingleShot(True)
         self._opening.timeout.connect(self._open_next)
@@ -47,8 +39,10 @@ class DrillLauncher(QObject):
             return
         view = self.controller.views[next(key for key in self.controller.views
                                          if key.name == 'book_view')]
-        if self.controller.view() is not view or view.book is None:
-            self._status('Open a book before starting Daily Drill.')
+        shelf = self.controller.views[next(key for key in self.controller.views
+                                          if key.name == 'shelf_view')]
+        if self.controller.view() not in (view, shelf):
+            self._status('Open the shelf or a book before starting Daily Drill.')
             return
         if view.drill_context is not None:
             self._status('Daily Drill is already open.')
@@ -57,12 +51,14 @@ class DrillLauncher(QObject):
         if not outputs:
             self._status('Daily Drill needs loaded direct-output chords.')
             return
-        eligible = learned_words(view.loaded_chords, view.chord_progress.all_progress())
+        eligible = learned_words(view.loaded_chords, view.chord_progress.all_progress()) & \
+            set(outputs.values())
         if not eligible:
             self._status('Daily Drill has no learned loaded chords yet.')
             return
         self.view = view
         self.original_book = view.book
+        self.original_view = self.controller.view()
         self.outputs = outputs
         self.day = date.today()
         self.storage = DrillReviewStorage(self.controller.library.user_dir)
@@ -75,6 +71,9 @@ class DrillLauncher(QObject):
             self._status('Daily Drill history could not be used; the file was preserved: ' + str(error))
             return
         if previous and previous.get('day') == self.day.isoformat():
+            if not set(previous['targets']) & eligible:
+                self._status('No saved Daily Drill targets are currently learned and loaded.')
+                return
             self._open_session((), (), (), {})
             return
         self.due = select_due(self.state, eligible, eligible, {}, self.day)
@@ -82,19 +81,39 @@ class DrillLauncher(QObject):
             self._status('No learned chords are due for Daily Drill today.')
             return
         self._cancelled = False
+        self._incomplete = False
         self.progress = QProgressDialog('Finding sentences in the local shelf…',
                                         'Cancel', 0, 0, self.controller._window)
         self.progress.setWindowModality(Qt.NonModal)
         self.progress.canceled.connect(self.cancel)
         self.progress.show()
-        self.scan = DrillShelfScan(self.controller.library.library_paths)
-        self.scan.result.connect(self._scanned)
-        self.scan.failed.connect(self._failed)
-        self.scan.start()
+        cache_key = tuple(sorted(self.outputs.items()))
+        cached = {checksum for checksum, outputs in self.cache if outputs == cache_key}
+        self.scan = scan = DrillShelfScan(self.controller.library.library_paths, cached)
+        self._jobs.add(scan)
+        scan.result.connect(lambda records: self._scanned(scan, records))
+        scan.failed.connect(lambda error: self._failed(error) if self.scan is scan else None)
+        scan.finished.connect(lambda: self._release_job(scan))
+        scan.start()
 
-    def _scanned(self, records):
-        if self._cancelled:
+    def _release_job(self, job):
+        self._jobs.discard(job)
+        if self.scan is job:
+            self.scan = None
+        if self.indexer is job:
+            self.indexer = None
+        job.deleteLater()
+
+    def _scanned(self, scan, records):
+        if self._cancelled or self.scan is not scan:
             return
+        self._incomplete = bool(scan.errors)
+        self._parsed_books = scan.books
+        cache_key = tuple(sorted(self.outputs.items()))
+        checksums = {checksum for _, checksum in records}
+        for key in list(self.cache):
+            if key[0] not in checksums or key[1] != cache_key:
+                del self.cache[key]
         self._records = iter(enumerate(records))
         self._books = []
         self._opening.start(0)
@@ -105,28 +124,44 @@ class DrillLauncher(QObject):
         try:
             item = next(self._records, None)
             if item is None:
-                self.indexer = DrillIndexer(self._books, self.outputs, self.state,
-                                            self.due, self.day, self.cache, self)
-                self.indexer.ready.connect(self._indexed)
-                self.indexer.failed.connect(self._failed)
-                self.indexer.start()
+                self.indexer = indexer = DrillIndexer(self._books, self.outputs, self.state,
+                                                       self.due, self.day, self.cache, self)
+                self._jobs.add(indexer)
+                indexer.ready.connect(lambda result: self._indexed(indexer, result))
+                indexer.failed.connect(lambda error: self._failed(error) if self.indexer is indexer else None)
+                indexer.finished.connect(lambda: self._release_job(indexer))
+                indexer.start()
                 return
             index, (path, checksum) = item
-            book = BookWrapper(LibraryItem(index, path, checksum))
-            if book.valid:
-                self._books.append(book)
+            if (checksum, tuple(sorted(self.outputs.items()))) in self.cache:
+                self._books.append(SimpleNamespace(checksum=checksum))
+            else:
+                try:
+                    book = BookWrapper(LibraryItem(index, path, checksum),
+                                       parsed_book=self._parsed_books.pop(checksum))
+                    if book.valid:
+                        self._books.append(book)
+                    else:
+                        self._incomplete = True
+                except Exception:
+                    self._incomplete = True
             self._opening.start(0)
         except Exception as error:
             self._failed(str(error))
 
-    def _indexed(self, result):
-        if self._cancelled:
+    def _indexed(self, indexer, result):
+        if self._cancelled or self.indexer is not indexer:
             return
+        self._incomplete = self._incomplete or bool(indexer.errors)
+        self._books = []
+        self._records = None
+        self._parsed_books = {}
         initial, reserve, missing, frequencies = result
         if not initial and not reserve:
             self._close_progress()
-            self._status('No local sentences cover the due chords.')
-            show_missing_words(self.controller._window, missing)
+            self._status('No readable local sentences cover the due chords.' if self._incomplete
+                         else 'No local sentences cover the due chords.')
+            show_missing_words(self.controller._window, missing, self._incomplete)
             return
         sentences = initial + reserve
         available = set().union(*(item.words for item in sentences))
@@ -135,18 +170,25 @@ class DrillLauncher(QObject):
 
     def _open_session(self, sentences, targets, missing, frequencies):
         self._close_progress()
-        if self.controller.view() is not self.view or self.view.book is not self.original_book:
-            self._status('Daily Drill was cancelled because the book changed.')
+        if self.controller.view() is not self.original_view or self.view.book is not self.original_book:
+            self._status('Daily Drill was cancelled because the view changed.')
             return
         try:
             self.session_view = DrillSessionView(
                 self.view, self.storage, self.state, sentences, targets,
-                self.outputs, missing, self.day, frequencies=frequencies)
+                self.outputs, missing, self.day, frequencies=frequencies,
+                incomplete=self._incomplete)
+            self.session_view.closed.connect(self._session_closed)
             if not self.session_view.start():
+                self.session_view.deleteLater()
+                self.session_view = None
                 self._status('Today’s Daily Drill is already complete.')
         except (KeyError, TypeError, ValueError, IndexError) as error:
             self.storage.writable = False
             self._status('Daily Drill history could not be used; the file was preserved: ' + str(error))
+
+    def _session_closed(self):
+        self.session_view = None
 
     def _failed(self, message):
         self._close_progress()
@@ -162,6 +204,9 @@ class DrillLauncher(QObject):
     def cancel(self):
         self._cancelled = True
         self._opening.stop()
+        self._books = []
+        self._records = None
+        self._parsed_books = {}
         if self.scan is not None:
             self.scan.cancel()
         if self.indexer is not None:

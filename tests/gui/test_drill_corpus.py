@@ -56,6 +56,32 @@ def test_approved_plan_keeps_parenthetical_punctuation_inside_sentence(qapp, tmp
                 '(now how sadly altered!) in the glass.')
     assert any(item.text == expected for item in candidates)
     assert all(item.text != 'in the glass.' for item in candidates)
+    dialogue = next(item for item in candidates if item.text.startswith('“Hold your tongue!”'))
+    assert dialogue.text == ('“Hold your tongue!” Poole said to her, with a ferocity of accent '
+                             'that testified to his own jangled nerves; and indeed, when the girl '
+                             'had so suddenly raised the note of her lamentation, they had all '
+                             'started and turned towards the inner door with faces of dreadful '
+                             'expectation.')
+    assert book.chapters[dialogue.chapter]['plain'][dialogue.start:dialogue.end] == dialogue.text
+
+
+def test_approved_plan_attributes_prose_after_duplicate_navigation(qapp, tmp_path):
+    library = LibraryController(str(tmp_path), [str(LIBRARY)])
+    library.instantiateBooks()
+    book = next(book for book in library.books.values() if book.title == 'The Yellow Wallpaper')
+    excerpt = ('It is very seldom that mere ordinary people like John and myself '
+               'secure ancestral halls for the summer.')
+    html = ('<nav><p>{0}</p></nav><h2>{0}</h2>'
+            '<div class="heading">{0}</div><p>{0}</p>').format(excerpt)
+    display = QTextBrowser()
+    display.setHtml(html)
+    plain = display.toPlainText()
+    rows = [(book.checksum, book.title, 0, plain, book.author, html)]
+    candidates = list(build_candidates(rows, {'It': 'it'}))
+    assert len(candidates) == 1
+    assert candidates[0].text == excerpt
+    assert candidates[0].start == plain.rfind(excerpt)
+    assert plain[candidates[0].start:candidates[0].end] == excerpt
 
 
 def test_approved_plan_ranks_due_targets_and_reports_missing(qapp, tmp_path):

@@ -208,14 +208,16 @@ class LibraryItem:
 
 
 class BookWrapper(object):
-    def __init__(self, library_item, save_data=None):
-        # type: (BookWrapper, LibraryItem, SaveData | None) -> None
+    def __init__(self, library_item, save_data=None, parsed_book=None):
+        # type: (BookWrapper, LibraryItem, SaveData | None, epub.EpubBook | None) -> None
         self.valid = False
         self._library_item = library_item
         self.path = library_item.path
         self.idn = library_item.idn
         self.checksum = library_item.checksum
-        self._book = self._readEpub()
+        self._book = parsed_book if parsed_book is not None else self._readEpub()
+        if parsed_book is not None:
+            self.valid = True
         self.title = self._book.title
         self._chapters = []  # type: list[Chapter]
         self._images = []  # type: list[epub.EpubImage]

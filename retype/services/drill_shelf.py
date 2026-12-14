@@ -1,7 +1,9 @@
-"""Discover and fingerprint the configured local EPUB shelf off the UI thread."""
+"""Discover, fingerprint and open local EPUBs off the UI thread."""
 import hashlib
 import os
 from threading import Event
+
+from ebooklib import epub
 
 from qt import QThread, pyqtSignal
 
@@ -10,14 +12,16 @@ class DrillShelfScan(QThread):
     result = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, paths):
+    def __init__(self, paths, cached_checksums=None):
         super().__init__()
         self.paths = tuple(paths)
         self.cancelled = Event()
+        self.errors = []
+        self.cached_checksums = cached_checksums
+        self.books = {}
 
     def cancel(self):
         self.cancelled.set()
-        self.wait()
 
     def run(self):
         try:
@@ -25,9 +29,10 @@ class DrillShelfScan(QThread):
             seen = set()
             for path in self.paths:
                 if not os.path.isdir(path):
-                    raise OSError('Configured library folder is unavailable')
+                    self.errors.append('Configured library folder is unavailable')
+                    continue
                 def fail(error):
-                    raise error
+                    self.errors.append(str(error))
                 for root, dirs, files in os.walk(path, onerror=fail):
                     dirs.sort()
                     for name in sorted(files):
@@ -37,16 +42,27 @@ class DrillShelfScan(QThread):
                             continue
                         filename = os.path.join(root, name)
                         digest = hashlib.md5()
-                        with open(filename, 'rb') as source:
-                            while True:
-                                if self.cancelled.is_set():
-                                    return
-                                chunk = source.read(1024 * 1024)
-                                if not chunk:
-                                    break
-                                digest.update(chunk)
+                        try:
+                            with open(filename, 'rb') as source:
+                                while True:
+                                    if self.cancelled.is_set():
+                                        return
+                                    chunk = source.read(1024 * 1024)
+                                    if not chunk:
+                                        break
+                                    digest.update(chunk)
+                        except OSError as error:
+                            self.errors.append(str(error))
+                            continue
                         checksum = digest.hexdigest()
                         if checksum not in seen:
+                            if self.cached_checksums is not None and checksum not in self.cached_checksums:
+                                try:
+                                    self.books[checksum] = epub.read_epub(
+                                        filename, options={'ignore_ncx': True})
+                                except Exception as error:
+                                    self.errors.append(str(error))
+                                    continue
                             seen.add(checksum)
                             found.append((filename, checksum))
             if not self.cancelled.is_set():

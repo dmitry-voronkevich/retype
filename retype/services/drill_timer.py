@@ -25,6 +25,10 @@ class DrillTimer:
         return self.elapsed
 
     @property
+    def active(self):
+        return self._since is not None
+
+    @property
     def finished(self):
         return self.elapsed >= LIMIT_SECONDS
 

@@ -55,6 +55,12 @@ class HighlightingService(object):
         self.setAutoNewline(auto_newline)
         self.setIgnoreCapitalLetters(ignore_capital_letters)
 
+    def resetDocument(self):
+        self.wrong = False
+        self.wrong_start = None
+        self.wrong_end = None
+        self.wrong_text = ''
+
     def valid(self, v):
         # type: (HighlightingService, BookView) -> bool
         if not v.isVisible() or v.progress == 100:

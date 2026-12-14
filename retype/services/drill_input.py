@@ -5,6 +5,17 @@ from retype.services.chords import WORD_RE
 from retype.services.drill_evidence import DrillEvidence
 
 
+def direct_outputs(chords):
+    outputs = {}
+    for key, chord in chords.items():
+        for route in (chord, *getattr(chord, 'alternatives', ())):
+            output = getattr(route, 'output', None) or key
+            if isinstance(output, str) and WORD_RE.fullmatch(output) and \
+               output.lower() == key:
+                outputs[output] = key
+    return outputs
+
+
 class DrillInputObserver(QObject):
     probableMiss = pyqtSignal(str, str)
 
@@ -34,7 +45,9 @@ class DrillInputObserver(QObject):
             output = ''
         expected = None
         position = self.book_view.cursor_pos
-        if position is not None:
+        persistent = self.book_view.persistent_pos
+        if position is not None and persistent is not None and \
+           cursor.position() == position - persistent and len(text) == cursor.position():
             for match in WORD_RE.finditer(self.book_view.tobetyped):
                 if match.start() == position:
                     word = match.group()

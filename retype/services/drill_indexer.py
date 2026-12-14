@@ -25,15 +25,22 @@ class _IndexWorker(QThread):
     def run(self):
         try:
             indexed = dict(self.cached)
+            errors = []
             for checksum, chapters in self.records.items():
                 if self.cancelled.is_set():
                     return
                 candidates = []
-                for chapter in chapters:
-                    if self.cancelled.is_set():
-                        return
-                    candidates.extend(build_candidates(
-                        (chapter,), self.outputs, self.cancelled.is_set))
+                try:
+                    for chapter in chapters:
+                        if self.cancelled.is_set():
+                            return
+                        candidates.extend(build_candidates(
+                            (chapter,), self.outputs, self.cancelled.is_set))
+                except InterruptedError:
+                    raise
+                except Exception as error:
+                    errors.append(str(error))
+                    continue
                 indexed[checksum] = candidates
             if self.cancelled.is_set():
                 return
@@ -42,7 +49,7 @@ class _IndexWorker(QThread):
                                       self.day, self.cancelled.is_set,
                                       recent_contexts(self.state.day_plan))
             if not self.cancelled.is_set():
-                self.result.emit((indexed, result))
+                self.result.emit((indexed, result, errors))
         except InterruptedError:
             return
         except Exception as error:
@@ -52,6 +59,7 @@ class _IndexWorker(QThread):
 class DrillIndexer(QObject):
     ready = pyqtSignal(object)
     failed = pyqtSignal(str)
+    finished = pyqtSignal()
 
     def __init__(self, books, outputs, state, eligible, day, cache=None, parent=None):
         super().__init__(parent)
@@ -68,6 +76,8 @@ class DrillIndexer(QObject):
         self._chapters = None
         self._cancelled = Event()
         self._worker = None
+        self.errors = []
+        self._finished = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._extract)
@@ -78,8 +88,13 @@ class DrillIndexer(QObject):
     def cancel(self):
         self._cancelled.set()
         self._timer.stop()
-        if self._worker is not None:
-            self._worker.wait()
+        if self._worker is None:
+            self._finish()
+
+    def _finish(self):
+        if not self._finished:
+            self._finished = True
+            self.finished.emit()
 
     def _extract(self):
         if self._cancelled.is_set():
@@ -101,6 +116,7 @@ class DrillIndexer(QObject):
             item = next(self._chapters, None)
             if item is None:
                 self._chapters = None
+                self._current = None
             else:
                 index, chapter = item
                 book = self._current
@@ -109,7 +125,12 @@ class DrillIndexer(QObject):
                     book.author, chapter['html']))
             self._timer.start(0)
         except Exception as error:
-            self.failed.emit(str(error))
+            self.errors.append(str(error))
+            if self._current is not None:
+                self.records.pop(self._current.checksum, None)
+            self._current = None
+            self._chapters = None
+            self._timer.start(0)
 
     def _start_worker(self):
         worker = self._worker = _IndexWorker(
@@ -117,12 +138,15 @@ class DrillIndexer(QObject):
             self.eligible, self.day, self._cancelled)
         worker.result.connect(self._complete)
         worker.failed.connect(self.failed)
+        worker.finished.connect(self._finish)
+        worker.finished.connect(worker.deleteLater)
         worker.start()
 
     def _complete(self, payload):
         if self._cancelled.is_set():
             return
-        indexed, result = payload
+        indexed, result, errors = payload
+        self.errors.extend(errors)
         for checksum, candidates in indexed.items():
             self.cache[(checksum, self.cache_key)] = candidates
         self.ready.emit(result)

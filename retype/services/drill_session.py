@@ -26,8 +26,10 @@ def validate_plan(plan):
         return
     fields = {'version', 'day', 'sentences', 'targets', 'position', 'accepted',
               'elapsed', 'finished', 'history', 'missing', 'frequencies'}
-    if not isinstance(plan, dict) or set(plan) != fields or \
-       type(plan['version']) is not int or plan['version'] != 1:
+    if not isinstance(plan, dict) or type(plan.get('version')) is not int or \
+       not ((plan['version'] == 1 and set(plan) == fields) or
+            (plan['version'] == 2 and set(plan) == fields | {'incomplete'} and
+             type(plan['incomplete']) is bool)):
         raise ValueError('unsupported drill checkpoint')
     from datetime import date
     if not isinstance(plan['day'], str):
@@ -85,7 +87,7 @@ def recent_contexts(plan):
 
 class DrillSession:
     def __init__(self, storage, state, day, sentences, targets, clock, missing=(),
-                 frequencies=None):
+                 frequencies=None, incomplete=False):
         self.storage = storage
         self.state = state
         self.day = day
@@ -97,6 +99,7 @@ class DrillSession:
             self.sentences = tuple(_decode(item) for item in previous['sentences'])
             self.targets = frozenset(previous['targets'])
             self.missing = tuple(previous.get('missing', ()))
+            self.incomplete = previous.get('incomplete', False)
             self.frequencies = dict(previous.get('frequencies', {}))
             self.position = previous['position']
             self.accepted = previous['accepted']
@@ -106,6 +109,7 @@ class DrillSession:
             self.sentences = tuple(sentences)
             self.targets = frozenset(targets)
             self.missing = tuple(sorted(missing))
+            self.incomplete = bool(incomplete)
             self.frequencies = {word: frequencies.get(word, 0)
                                 for word in self.targets} if frequencies else {}
             self.position = 0
@@ -117,7 +121,8 @@ class DrillSession:
     def checkpoint(self):
         elapsed = self.timer.tick()
         self.state.day_plan = {
-            'version': 1,
+            'version': 2,
+            'incomplete': self.incomplete,
             'day': self.day.isoformat(),
             'sentences': [_encode(sentence) for sentence in self.sentences],
             'targets': sorted(self.targets),

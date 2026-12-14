@@ -5,6 +5,7 @@ owning thread. Source offsets refer to that exact plain text, not EPUB bytes.
 """
 from collections import Counter
 from dataclasses import dataclass
+from heapq import merge
 import re
 from statistics import median
 
@@ -36,9 +37,26 @@ def prose_ranges(html, plain):
     """Locate prose paragraphs in rendered text without indexing navigation."""
     tree = fromstring(html)
     position = 0
-    for node in tree.xpath('//p'):
+    block_tags = ('p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+                  'div', 'li', 'blockquote', 'pre')
+    for node in tree.xpath('//*'):
+        if str(node.tag).lower() not in block_tags:
+            continue
+        if str(node.tag).lower() != 'p' and any(
+                str(child.tag).lower() in block_tags for child in node.iterdescendants()):
+            continue
         ancestry = (node, *node.iterancestors())
-        if any(str(item.tag).lower() in ('nav', 'header', 'footer', 'aside',
+        tokens = re.findall(r'\S+', node.text_content())
+        if not tokens:
+            continue
+        pattern = r'\s+'.join(re.escape(token) for token in tokens)
+        match = re.search(pattern, plain[position:])
+        if match is None:
+            continue
+        start = position + match.start()
+        end = position + match.end()
+        position = end
+        if str(node.tag).lower() != 'p' or any(str(item.tag).lower() in ('nav', 'header', 'footer', 'aside',
                                          'ul', 'ol', 'li') or
                any(label in ('nav', 'navigation', 'toc', 'table-of-contents')
                    for label in (item.get('class', '') + ' ' +
@@ -47,16 +65,7 @@ def prose_ranges(html, plain):
                'display:none' in item.get('style', '').replace(' ', '').lower()
                for item in ancestry):
             continue
-        tokens = re.findall(r'\S+', node.text_content())
-        if not tokens:
-            continue
-        pattern = r'\s+'.join(re.escape(token) for token in tokens)
-        match = re.search(pattern, plain[position:])
-        if match is not None:
-            start = position + match.start()
-            end = position + match.end()
-            position = end
-            yield start, end
+        yield start, end
 
 
 def sentences(checksum, title, chapter, plain, direct_outputs, author='',
@@ -88,8 +97,10 @@ def sentences(checksum, title, chapter, plain, direct_outputs, author='',
                 start = ending.end()
                 continue
             following = text[ending.end():].lstrip()
-            if ending.group()[-1] in '\"\u201d\u2019' and following and \
-               following[0].islower():
+            if ending.group()[-1] in '\"\u201d\u2019' and following and (
+                    following[0].islower() or re.match(
+                        r"(?:[A-Z][\w'-]*\s+)+(?:said|asked|replied|answered|"
+                        r"whispered|shouted|cried|murmured|exclaimed)\b", following)):
                 continue
             word = re.search(r'([A-Za-z.]+)$', before)
             if text[ending.start()] == '.' and word and (
@@ -123,8 +134,11 @@ def select_sentences(state, eligible, candidates, day, cancelled=lambda: False,
                      recent=()):
     """Rank attributed sentences and split the initial budget from reserve."""
     candidates = list(candidates)
-    counts = Counter(word for sentence in candidates
-                     for word in sentence.occurrences)
+    counts = Counter()
+    for index, sentence in enumerate(candidates):
+        if index % 128 == 0 and cancelled():
+            raise InterruptedError('drill indexing cancelled')
+        counts.update(sentence.occurrences)
     due = select_due(state, eligible, eligible, counts, day)
     order = select_due(state, eligible, counts, counts, day)
     missing = set(due) - set(counts)
@@ -136,24 +150,38 @@ def select_sentences(state, eligible, candidates, day, cancelled=lambda: False,
         if cancelled():
             raise InterruptedError('drill indexing cancelled')
         target = next(word for word in order if word in remaining)
-        choices = [s for s in candidates if target in s.words and s.text not in seen]
-        if not choices:
+        selected = None
+        selected_key = None
+        for index, sentence in enumerate(candidates):
+            if index % 128 == 0 and cancelled():
+                raise InterruptedError('drill indexing cancelled')
+            if target not in sentence.words or sentence.text in seen:
+                continue
+            key = (sentence.text in recent,
+                   -len(sentence.words & remaining) / max(1, len(sentence.text)),
+                   len(sentence.text), sentence.checksum, sentence.chapter, sentence.start)
+            if selected_key is None or key < selected_key:
+                selected, selected_key = sentence, key
+        if selected is None:
             remaining.remove(target)
             continue
-        selected = min(choices, key=lambda s: (
-            s.text in recent, -len(s.words & remaining) / max(1, len(s.text)),
-            len(s.text), s.checksum, s.chapter, s.start))
         chosen.append(selected)
         seen.add(selected.text)
         remaining.difference_update(selected.words)
     relevant = set(order)
-    extras = sorted((sentence for sentence in candidates
-                     if sentence.words & relevant and sentence.text not in seen),
-                    key=lambda sentence: (
-                        sentence.text in recent,
-                        -len(sentence.words & relevant) / max(1, len(sentence.text)),
-                        len(sentence.text), sentence.checksum, sentence.chapter,
-                        sentence.start))
+    def rank(sentence):
+        return (sentence.text in recent,
+                -len(sentence.words & relevant) / max(1, len(sentence.text)),
+                len(sentence.text), sentence.checksum, sentence.chapter, sentence.start)
+
+    chunks = []
+    for start in range(0, len(candidates), 128):
+        if cancelled():
+            raise InterruptedError('drill indexing cancelled')
+        chunks.append(sorted((sentence for sentence in candidates[start:start + 128]
+                              if sentence.words & relevant and sentence.text not in seen),
+                             key=rank))
+    extras = merge(*chunks, key=rank)
     rate = median(state.paces) if state.paces else 180
     reserve_limit = 60 * rate
     queued = sum(len(sentence.text) for sentence in chosen)

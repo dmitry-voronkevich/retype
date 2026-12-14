@@ -43,6 +43,12 @@ def test_approved_plan_observes_real_console_edits(controller):
             QApplication.sendEvent(console.edit, event)
         assert seen == [('it', 'and')]
         console.clear()
+        for offset, char in enumerate('zzz and '):
+            event = QKeyEvent(QEvent.KeyPress, ord(char.upper()), Qt.NoModifier, char)
+            event.setTimestamp(270 + offset * 10)
+            QApplication.sendEvent(console.edit, event)
+        assert seen == [('it', 'and')]
+        console.clear()
         console.setText('and ')
         assert seen == [('it', 'and')]
         console.clear()
