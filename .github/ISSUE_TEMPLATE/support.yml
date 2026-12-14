@@ -1,0 +1,42 @@
+name: Fork support
+
+description: Ask for help with this fork of retype
+
+title: "Support: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not include your full chord map or raw DEBUG logs;
+        they can contain personal phrases. Remove private text, paths and identifiers
+        from screenshots and error messages before sharing.
+  - type: input
+    id: app-version
+    attributes:
+      label: retype version
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system, version and architecture
+      placeholder: macOS or Windows version and chip or system type
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device model, firmware and profile, if applicable
+  - type: textarea
+    id: symptom
+    attributes:
+      label: What happened?
+      description: Include the expected result and a redacted status or error message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
