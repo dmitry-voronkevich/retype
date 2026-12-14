@@ -72,7 +72,8 @@ def test_approved_plan_attributes_prose_after_duplicate_navigation(qapp, tmp_pat
     excerpt = ('It is very seldom that mere ordinary people like John and myself '
                'secure ancestral halls for the summer.')
     html = ('<nav><p>{0}</p></nav><h2>{0}</h2>'
-            '<div class="heading">{0}</div><p>{0}</p>').format(excerpt)
+            '<div class="heading">{0}</div><table><tr><td>{0}</td></tr></table>'
+            '<p>{0}</p>').format(excerpt)
     display = QTextBrowser()
     display.setHtml(html)
     plain = display.toPlainText()

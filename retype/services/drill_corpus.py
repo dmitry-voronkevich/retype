@@ -9,7 +9,8 @@ from heapq import merge
 import re
 from statistics import median
 
-from lxml.html import fromstring
+from lxml.html import fromstring, tostring
+from qt import QTextDocument
 
 from retype.services.chords import WORD_RE
 from retype.services.drill_review import select_due
@@ -36,36 +37,66 @@ class Sentence:
 def prose_ranges(html, plain):
     """Locate prose paragraphs in rendered text without indexing navigation."""
     tree = fromstring(html)
-    position = 0
-    block_tags = ('p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-                  'div', 'li', 'blockquote', 'pre')
-    for node in tree.xpath('//*'):
-        if str(node.tag).lower() not in block_tags:
-            continue
-        if str(node.tag).lower() != 'p' and any(
-                str(child.tag).lower() in block_tags for child in node.iterdescendants()):
-            continue
+    available = (chr(code) for code in range(0xe000, 0xf900) if chr(code) not in plain)
+    try:
+        left, right = next(available), next(available)
+    except StopIteration:
+        raise ValueError('chapter contains all available provenance markers')
+    included = set()
+    for index, node in enumerate(tree.xpath('//p')):
         ancestry = (node, *node.iterancestors())
-        tokens = re.findall(r'\S+', node.text_content())
-        if not tokens:
+        excluded = any(str(item.tag).lower() in ('nav', 'header', 'footer', 'aside',
+                                                 'ul', 'ol', 'li', 'table', 'td', 'th') or
+                       any(label in ('nav', 'navigation', 'toc', 'table-of-contents')
+                           for label in (item.get('class', '') + ' ' +
+                                         item.get('role', '')).lower().split()) or
+                       'hidden' in item.attrib or
+                       'display:none' in item.get('style', '').replace(' ', '').lower()
+                       for item in ancestry)
+        if not excluded:
+            included.add(index)
+        prefix = '{}{}s{}'.format(left, index, right)
+        suffix = '{}{}e{}'.format(left, index, right)
+        node.text = prefix + (node.text or '')
+        if len(node):
+            node[-1].tail = (node[-1].tail or '') + suffix
+        else:
+            node.text += suffix
+    # Render paragraph markers so identical text in other blocks cannot claim a span.
+    document = QTextDocument()
+    document.setHtml(tostring(tree, encoding='unicode'))
+    marked = document.toPlainText()
+    marker = re.compile(re.escape(left) + r'([0-9]+)([se])' + re.escape(right))
+    clean = marker.sub('', marked)
+    offsets = [0] * (len(clean) + 1)
+    source = target = 0
+    while source < len(clean) or target < len(plain):
+        if (source < len(clean) and clean[source].isspace()) or \
+           (target < len(plain) and plain[target].isspace()):
+            first_source, first_target = source, target
+            while source < len(clean) and clean[source].isspace():
+                source += 1
+            while target < len(plain) and plain[target].isspace():
+                target += 1
+            for offset in range(first_source, source):
+                offsets[offset] = min(target, first_target + offset - first_source)
             continue
-        pattern = r'\s+'.join(re.escape(token) for token in tokens)
-        match = re.search(pattern, plain[position:])
-        if match is None:
-            continue
-        start = position + match.start()
-        end = position + match.end()
-        position = end
-        if str(node.tag).lower() != 'p' or any(str(item.tag).lower() in ('nav', 'header', 'footer', 'aside',
-                                         'ul', 'ol', 'li') or
-               any(label in ('nav', 'navigation', 'toc', 'table-of-contents')
-                   for label in (item.get('class', '') + ' ' +
-                                 item.get('role', '')).lower().split()) or
-               'hidden' in item.attrib or
-               'display:none' in item.get('style', '').replace(' ', '').lower()
-               for item in ancestry):
-            continue
-        yield start, end
+        if source >= len(clean) or target >= len(plain) or clean[source] != plain[target]:
+            raise ValueError('chapter rendering changed while locating prose')
+        offsets[source] = target
+        source += 1
+        target += 1
+    offsets[-1] = len(plain)
+    starts = {}
+    removed = 0
+    for match in marker.finditer(marked):
+        index = int(match.group(1))
+        position = offsets[match.start() - removed]
+        removed += len(match.group())
+        if match.group(2) == 's':
+            starts[index] = position
+        elif index in included and index in starts:
+            yield starts[index], position
 
 
 def sentences(checksum, title, chapter, plain, direct_outputs, author='',

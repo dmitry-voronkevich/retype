@@ -1,5 +1,8 @@
 """The approved drill plan starts from learned chords and the configured shelf."""
 from datetime import date
+import os
+import subprocess
+import sys
 
 from retype.services.chords import Chord
 from retype.services.drill_review import score
@@ -43,7 +46,33 @@ def test_approved_plan_starts_and_resumes_from_shelf(controller, qtbot):
         view.drill_context.return_to_book()
         assert controller.view() is shelf
         assert view.book is None
+        assert view.display.document().toPlainText() == ''
+        assert view.chapter_pos is None and view.cursor_pos is None
         assert controller.drill_launcher.session_view is None
+        controller.setView(view)
+        assert view.book is None and view.display.document().toPlainText() == ''
+        controller.setView(shelf)
+
+
+def test_approved_plan_defers_window_close_until_scan_stops(controller, qtbot):
+    if not os.environ.get('RETYPE_CLOSE_TEST_CHILD'):
+        env = dict(os.environ, RETYPE_CLOSE_TEST_CHILD='1')
+        result = subprocess.run([sys.executable, '-m', 'pytest', '-q',
+                                 __file__ + '::test_approved_plan_defers_window_close_until_scan_stops'],
+                                env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return
+    view = next(value for key, value in controller.views.items()
+                if key.name == 'book_view')
+    view.setChords({'it': Chord('i+t', (105, 116), output='It')})
+    view.chord_progress.set_manual_override('it', True)
+    controller.startDailyDrill()
+    launcher = controller.drill_launcher
+    assert launcher._jobs
+    assert not controller._window.close()
+    assert controller._window.isVisible()
+    qtbot.waitUntil(lambda: not launcher._jobs, timeout=10000)
+    qtbot.waitUntil(lambda: not controller._window.isVisible(), timeout=10000)
 
 
 def test_approved_plan_explains_unavailable_drill_states(controller):

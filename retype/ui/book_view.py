@@ -828,7 +828,7 @@ class BookView(QWidget):
     def setSource(self, chapter):
         # type: (BookView, Chapter) -> None
         service = getattr(self._console, 'highlighting_service', None)
-        if service is not None:
+        if service is not None and service.book_view is self:
             service.resetDocument()
         self._case_mistake_formats = {}
         document = QTextDocument()

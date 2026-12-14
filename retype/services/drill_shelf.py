@@ -1,6 +1,7 @@
 """Discover, fingerprint and open local EPUBs off the UI thread."""
 import hashlib
 import os
+from tempfile import TemporaryFile
 from threading import Event
 
 from ebooklib import epub
@@ -43,7 +44,7 @@ class DrillShelfScan(QThread):
                         filename = os.path.join(root, name)
                         digest = hashlib.md5()
                         try:
-                            with open(filename, 'rb') as source:
+                            with open(filename, 'rb') as source, TemporaryFile() as snapshot:
                                 while True:
                                     if self.cancelled.is_set():
                                         return
@@ -51,20 +52,18 @@ class DrillShelfScan(QThread):
                                     if not chunk:
                                         break
                                     digest.update(chunk)
-                        except OSError as error:
+                                    snapshot.write(chunk)
+                                checksum = digest.hexdigest()
+                                if checksum not in seen:
+                                    if self.cached_checksums is not None and checksum not in self.cached_checksums:
+                                        snapshot.seek(0)
+                                        self.books[checksum] = epub.read_epub(
+                                            snapshot, options={'ignore_ncx': True})
+                                    seen.add(checksum)
+                                    found.append((filename, checksum))
+                        except Exception as error:
                             self.errors.append(str(error))
                             continue
-                        checksum = digest.hexdigest()
-                        if checksum not in seen:
-                            if self.cached_checksums is not None and checksum not in self.cached_checksums:
-                                try:
-                                    self.books[checksum] = epub.read_epub(
-                                        filename, options={'ignore_ncx': True})
-                                except Exception as error:
-                                    self.errors.append(str(error))
-                                    continue
-                            seen.add(checksum)
-                            found.append((filename, checksum))
             if not self.cancelled.is_set():
                 self.result.emit(found)
         except OSError as error:

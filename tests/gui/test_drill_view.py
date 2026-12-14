@@ -1,7 +1,7 @@
 """The approved plan reuses BookView while isolating the original draft."""
 from datetime import date, timedelta
 
-from qt import QApplication, QEvent, QFocusEvent, QKeyEvent, QTimer, Qt
+from qt import QApplication, QEvent, QFocusEvent, QInputMethodEvent, QKeyEvent, QTimer, Qt
 
 from retype.services.chords import Chord
 from retype.services.drill_corpus import build_candidates
@@ -14,6 +14,45 @@ def key(console, char, timestamp):
     event = QKeyEvent(QEvent.KeyPress, ord(char.upper()), Qt.NoModifier, char)
     event.setTimestamp(timestamp)
     QApplication.sendEvent(console.edit, event)
+
+
+def test_approved_plan_preserves_book_mistake_cleanup_when_opening_steno(controller):
+    book = next(book for book in controller.library.books.values()
+                if book.title == 'The Yellow Wallpaper')
+    controller.loadBook(book.idn)
+    view = controller.view()
+    source = view.display.document().toPlainText()
+    controller.console.setText('wrong')
+    assert view.display.document().toPlainText() != source
+    controller.showSteno()
+    assert view.display.document().toPlainText() == source
+
+
+def test_approved_plan_accepts_input_method_without_chord_credit(controller, tmp_path):
+    book = next(book for book in controller.library.books.values()
+                if book.title == 'The Yellow Wallpaper')
+    chapters = ((book.checksum, book.title, index, chapter['plain'], book.author, chapter['html'])
+                for index, chapter in book.drillChapters())
+    sentence = next(item for item in build_candidates(chapters, {'It': 'it'})
+                    if item.text.startswith('It is very seldom'))
+    controller.loadBook(book.idn)
+    view = controller.view()
+    view.chord_progress.set_manual_override('it', True)
+    view.setChords({'it': Chord('i+t', (105, 116), output='It')})
+    storage = DrillReviewStorage(str(tmp_path))
+    day = date.today()
+    session = DrillSessionView(view, storage, storage.load(), [sentence], {'it'},
+                               {'It': 'it'}, day=day, clock=lambda: 0)
+    assert session.start()
+    event = QInputMethodEvent()
+    event.setCommitString(sentence.text)
+    QApplication.sendEvent(controller.console.edit, event)
+    assert session.session.finished
+    assert session.session.position == 1
+    assert session.session.state.reviews['it'].last_scored is None
+    assert view.chord_progress.progress_for('it').successful_uses == 0
+    assert session.session.accepted == 0
+    session.return_to_book()
 
 
 def test_approved_plan_drill_resume_and_book_draft(controller, tmp_path):
@@ -91,7 +130,18 @@ def test_approved_plan_drill_resume_and_book_draft(controller, tmp_path):
         key(console, char, 50 + index * 10)
     uses_before_pause = view.chord_progress.progress_for('it').successful_uses
     session.toggle_pause()
+    received = []
+    capture = received.append
+    console.keyPressAboutToBeProcessed.connect(capture)
+    forwarded = QKeyEvent(QEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, ' ')
+    QApplication.sendEvent(view.display, forwarded)
     key(console, ' ', 80)
+    paused_commit = QInputMethodEvent()
+    paused_commit.setCommitString(' ')
+    QApplication.sendEvent(console.edit, paused_commit)
+    assert console.text() == 'It'
+    console.keyPressAboutToBeProcessed.disconnect(capture)
+    assert received == []
     assert view.chord_progress.progress_for('it').successful_uses == uses_before_pause
     assert session.session.state.reviews['it'].last_scored == day - timedelta(days=1)
     session.toggle_pause()

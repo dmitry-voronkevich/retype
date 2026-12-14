@@ -181,7 +181,11 @@ class DrillSessionView(QObject):
             self.finish()
         if not self.session.finished and self._tick_timer() >= LIMIT_SECONDS:
             self.finish()
-        return not self.session.finished and not self.session.timer.paused
+        if self.session.finished or self.session.timer.paused:
+            return False
+        if hasattr(event, 'commitString') and event.commitString():
+            return self.session.timer.input()
+        return True
 
     def _input(self, event):
         self._pending_forward = None
@@ -224,7 +228,7 @@ class DrillSessionView(QObject):
         if self.today() != self.day or self.session.finished or self.session.timer.paused or \
            self.console.edit.isReadOnly() or self.session.timer.tick() >= LIMIT_SECONDS:
             return False
-        if event is None:
+        if event is None and not self.console.edit._user_input_method:
             return False
         book = self.view.book
         service = self.console.highlighting_service
@@ -412,6 +416,18 @@ class DrillSessionView(QObject):
                 self.view.setChapter(viewed)
         else:
             self.view.book = None
+            self.view.setSource({'html': '', 'plain': '', 'images': []})
+            self.view._cursor = self.view.display.textCursor()
+            self.view.display.setCursor(self.view._cursor)
+            self.view.mistake_cursor = self.view.display.textCursor()
+            self.view.chapter_pos = self.view.line_pos = None
+            self.view.cursor_pos = self.view.persistent_pos = None
+            self.view.progress = self.view.chapter_lens = self.view.total_len = None
+            self.view.viewed_chapter_pos = 0
+            self.view.tobetyped = self.view.current_line = ''
+            self.view.tobetyped_list = []
+            self.view.updateChordHints()
+            self.view.updateToolbarActions()
         if self._old_view is not self.view:
             self.view._controller.setView(self._old_view)
         self.console.edit.setReadOnly(read_only)

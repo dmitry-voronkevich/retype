@@ -299,8 +299,8 @@ class MainController(QObject):
 
     def quit(self):
         # type: (MainController) -> None
-        self._window.close()
-        if platform_policy.is_macos:
+        closed = self._window.close()
+        if closed and platform_policy.is_macos:
             QApplication.quit()
 
     def _initLibrary(self):

@@ -29,6 +29,8 @@ class DrillLauncher(QObject):
         self._opening.setSingleShot(True)
         self._opening.timeout.connect(self._open_next)
         self._cancelled = False
+        self._close_pending = False
+        controller._window.close_guard = self._allow_close
         controller._window.closing.connect(self.cancel)
 
     def _status(self, message):
@@ -103,6 +105,9 @@ class DrillLauncher(QObject):
         if self.indexer is job:
             self.indexer = None
         job.deleteLater()
+        if self._close_pending and not self._jobs:
+            self._close_pending = False
+            QTimer.singleShot(0, self.controller.quit)
 
     def _scanned(self, scan, records):
         if self._cancelled or self.scan is not scan:
@@ -200,6 +205,13 @@ class DrillLauncher(QObject):
             dialog.canceled.disconnect(self.cancel)
             dialog.close()
             dialog.deleteLater()
+
+    def _allow_close(self):
+        if not self._jobs:
+            return True
+        self._close_pending = True
+        self.cancel()
+        return False
 
     def cancel(self):
         self._cancelled = True
