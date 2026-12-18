@@ -4,6 +4,9 @@ import os
 import subprocess
 import sys
 
+import pytest
+from qt import QApplication, QMessageBox, QTimer
+
 from retype.services.chords import Chord
 from retype.services.drill_review import score
 from retype.services.drill_review_storage import DrillReviewStorage
@@ -30,6 +33,32 @@ def test_approved_plan_opens_local_drill_and_restores_book(controller, qtbot):
         launcher.cancel()
     assert view.book is book
     assert controller.console.text() == 'draft'
+
+
+def test_missing_word_warning_on_native_windows(controller, qtbot):
+    if sys.platform != 'win32' or QApplication.platformName() != 'windows':
+        pytest.skip('Requires the native Windows Qt platform')
+    view = next(value for key, value in controller.views.items()
+                if key.name == 'book_view')
+    view.setChords({'zyzzyva': Chord('z+y', (122, 121), output='zyzzyva')})
+    view.chord_progress.set_manual_override('zyzzyva', True)
+    seen = []
+    timer = QTimer()
+    def dismiss_warning():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QMessageBox):
+            seen.append((dialog.windowTitle(), dialog.text(), dialog.detailedText()))
+            dialog.accept()
+    timer.timeout.connect(dismiss_warning)
+    timer.start(50)
+    try:
+        controller.startDailyDrill()
+        qtbot.waitUntil(lambda: bool(seen), timeout=15000)
+    finally:
+        timer.stop()
+        controller.drill_launcher.cancel()
+    assert seen == [('Unavailable drill words', '1 due words have no local sentence.', 'zyzzyva')]
+    assert view.drill_context is None
 
 
 def test_approved_plan_starts_and_resumes_from_shelf(controller, qtbot):

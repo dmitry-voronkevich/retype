@@ -13,6 +13,23 @@ from retype.services.drill_review import DrillState, Review
 LIBRARY = Path(__file__).resolve().parents[2] / 'library'
 
 
+def test_windows_cr_entities_preserve_drill_sentence_offsets(qapp, tmp_path):
+    library = LibraryController(str(tmp_path), [str(LIBRARY)])
+    library.instantiateBooks()
+    book = next(book for book in library.books.values() if book.title == 'The Yellow Wallpaper')
+    chapter_number, chapter = next(
+        (number, chapter) for number, chapter in book.drillChapters()
+        if 'It is very seldom that mere ordinary people' in chapter['plain'])
+    candidates = list(build_candidates([(book.checksum, book.title, chapter_number,
+                                         chapter['plain'], book.author, chapter['html'])],
+                                       {'It': 'it'}))
+    expected = ('It is very seldom that mere ordinary people like John and myself '
+                'secure ancestral halls for the summer.')
+    sentence = next(item for item in candidates if item.text == expected)
+    assert chapter['plain'][sentence.start:sentence.end] == expected
+    assert sentence.words == {'it'}
+
+
 def test_approved_plan_extracts_real_sentences_and_source_spans(qapp, tmp_path):
     library = LibraryController(str(tmp_path), [str(LIBRARY)])
     library.instantiateBooks()

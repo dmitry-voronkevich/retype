@@ -36,7 +36,8 @@ class Sentence:
 
 def prose_ranges(html, plain):
     """Locate prose paragraphs in rendered text without indexing navigation."""
-    tree = fromstring(html)
+    # lxml otherwise moves CR entities ahead of <head>, changing Qt's rendering.
+    tree = fromstring(html.replace('&#13;', '\n'))
     available = (chr(code) for code in range(0xe000, 0xf900) if chr(code) not in plain)
     try:
         left, right = next(available), next(available)
