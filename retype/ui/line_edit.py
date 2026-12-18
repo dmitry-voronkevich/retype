@@ -149,6 +149,9 @@ class _LineEdit(QPlainTextEdit):
 
         # used for textEdited signal logic
         self._isUserModified = False  # type: bool
+        self._user_key_event = None
+        self._user_input_method = False
+        self.input_guard = None
 
         self.setContentsMargins(0, 0, 0, 0)
         self.document().setDocumentMargin(3)
@@ -216,13 +219,34 @@ class _LineEdit(QPlainTextEdit):
 
     def keyPressEvent(self, e):
         # type: (_LineEdit, QKeyEvent) -> None
-        if e.key() in [Qt.Key.Key_Return, Qt.Key.Key_Enter]:
-            self.returnPressed.emit()
-        if e.text():
-            self._isUserModified = True
-        self.wrapper.passed = True
-        self.wrapper.keyPressEvent(e)
-        super().keyPressEvent(e)
+        if not getattr(self.wrapper, '_processing_key_press', False) and \
+           self.input_guard is not None and not self.input_guard(e):
+            e.accept()
+            return
+        self._user_key_event = e
+        try:
+            if e.key() in [Qt.Key.Key_Return, Qt.Key.Key_Enter]:
+                self.returnPressed.emit()
+            if e.text():
+                self._isUserModified = True
+            self.wrapper.passed = True
+            self.wrapper.keyPressEvent(e)
+            super().keyPressEvent(e)
+        finally:
+            self._user_key_event = None
+
+    def inputMethodEvent(self, e):
+        if self.input_guard is not None and not self.input_guard(e):
+            e.accept()
+            return
+        self._user_input_method = bool(e.commitString())
+        try:
+            if self._user_input_method:
+                self._isUserModified = True
+            super().inputMethodEvent(e)
+        finally:
+            self._user_input_method = False
+            self._isUserModified = False
 
     def transferFocus(self, e):
         # type: (_LineEdit, QKeyEvent) -> None

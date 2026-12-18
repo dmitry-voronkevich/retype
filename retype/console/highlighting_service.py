@@ -55,6 +55,12 @@ class HighlightingService(object):
         self.setAutoNewline(auto_newline)
         self.setIgnoreCapitalLetters(ignore_capital_letters)
 
+    def resetDocument(self):
+        self.wrong = False
+        self.wrong_start = None
+        self.wrong_end = None
+        self.wrong_text = ''
+
     def valid(self, v):
         # type: (HighlightingService, BookView) -> bool
         if not v.isVisible() or v.progress == 100:
@@ -167,6 +173,12 @@ class HighlightingService(object):
                          f' line_pos: {v.line_pos}')
             return
 
+        if getattr(v, 'drill_context', None) is not None and (
+                not v.drill_context.allow_advance() or not (
+                    self._stringsMatch(self._console.text(), v.current_line) or
+                    self._stringsMatch(self._console.text(), nrspacerstrip(v.current_line)))):
+            return
+
         # Get out of here if there is no line to advance to
         if v.onLastChapter():
             if len(v.tobetyped_list)-1 == v.line_pos:
@@ -206,7 +218,8 @@ error: {}'.format(v.line_pos, len(v.tobetyped_list), e))
         # type: (HighlightingService, int) -> None
         v = self.book_view
 
-        if (not self.valid(v) or n < 1 or self.wrong
+        if (getattr(v, 'drill_context', None) is not None or
+                not self.valid(v) or n < 1 or self.wrong
                 or not hasattr(v, 'current_line')):
             logger.debug('fillChars: Ignoring')
             return

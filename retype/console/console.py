@@ -114,6 +114,10 @@ class Console(LineEdit):
 
     def keyPressEvent(self, e):
         # type: (Console, QKeyEvent) -> None
+        if self.edit._user_key_event is None and not self._processing_key_press and \
+           self.edit.input_guard is not None and not self.edit.input_guard(e):
+            e.accept()
+            return
         if self.command_service is not None:
             if e.key() == Qt.Key.Key_Up:
                 self.command_service.commandHistoryUp()

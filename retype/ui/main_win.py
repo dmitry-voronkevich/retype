@@ -133,6 +133,7 @@ class MainWin(QMainWindow):
         # type: (MainWin, Console, Geometry, QWidget | None) -> None
         super().__init__(parent)
         self.console = console
+        self.close_guard = None
         self.geom = geometry
         self._initUI()
         self._initQss()
@@ -204,6 +205,9 @@ class MainWin(QMainWindow):
 
     def closeEvent(self, event):
         # type: (MainWin, QCloseEvent) -> None
+        if self.close_guard is not None and not self.close_guard():
+            event.ignore()
+            return
         self.closing.emit()
         event.accept()
         logging.info('retype quit')

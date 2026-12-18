@@ -16,7 +16,7 @@ jobs:
   run-tests:
     runs-on: windows-latest
     env:
-      QT_QPA_PLATFORM: offscreen
+      QT_QPA_PLATFORM: windows
     steps:
       - name: Checkout
         uses: actions/checkout@v4

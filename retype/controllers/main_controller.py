@@ -72,6 +72,7 @@ class MainController(QObject):
 
         self._view = None  # type: QWidget | None
         self._prev_view = None  # type: QWidget | None
+        self.drill_launcher = None
         self.about_dialog = None  # type: AboutDialog | None
 
         self.switchViewRequested.connect(self.switchView)
@@ -238,6 +239,10 @@ class MainController(QObject):
     def setView(self, view):
         # type: (MainController, QWidget) -> None
         book_view = self.views.get(View.book_view)
+        if book_view is not None and book_view.drill_context is not None:
+            if view is not book_view:
+                book_view.drill_context.return_to_book()
+            return
         if book_view is not None:
             book_view.resetSessionStatistics()
         self.console.clear()
@@ -294,8 +299,8 @@ class MainController(QObject):
 
     def quit(self):
         # type: (MainController) -> None
-        self._window.close()
-        if platform_policy.is_macos:
+        closed = self._window.close()
+        if closed and platform_policy.is_macos:
             QApplication.quit()
 
     def _initLibrary(self):
@@ -317,9 +322,18 @@ class MainController(QObject):
         self.library.instantiateBooks()
         shelf_view.repopulate()
 
+    def startDailyDrill(self):
+        if self.drill_launcher is None:
+            from retype.ui.drill_launcher import DrillLauncher
+            self.drill_launcher = DrillLauncher(self)
+        self.drill_launcher.start()
+
     def loadBook(self, book_id=0):
         # type: (MainController, int) -> None
         book_view = self.views[View.book_view]
+        if book_view.drill_context is not None:
+            book_view.drill_context.return_to_book()
+            return
         self.library.setBook(book_id, book_view, self.switchViewRequested)
 
     def _connectConsole(self):

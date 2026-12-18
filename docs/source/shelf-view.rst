@@ -3,6 +3,9 @@ Shelf View
 
 The Shelf View is composed of the covers of the epub books that retype was able to find in the :ref:`library-search-paths` resting on shelves.
 
+With learned direct-output chords loaded, **File → Daily Drill** starts or resumes
+practice from the shelf. Returning from the drill restores the shelf.
+
 .. image:: ../_static/img/shelfview.png 
            :alt: A cover on retype’s Shelf View
            :align: center

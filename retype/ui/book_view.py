@@ -208,6 +208,7 @@ class BookView(QWidget):
         self._controller = main_controller
         self._library = self._controller.library
         self._console = self._controller.console
+        self.drill_context = None
         self.autosave = None  # type: Autosave | None
         self.loaded_chords = chords or {}
         self.chords = {}  # active lesson chords, refreshed for each chapter
@@ -596,6 +597,9 @@ class BookView(QWidget):
         if not isinstance(output, str) or cursor_pos is None or not isinstance(
                 getattr(self, 'tobetyped', None), str):
             return False
+        if self.drill_context is not None and \
+           self.drill_context.direct_outputs.get(output) != output.lower():
+            return False
         if self._active_chord_routes is not None:
             if output not in self._active_chord_routes:
                 return False
@@ -611,6 +615,24 @@ class BookView(QWidget):
     def _refreshChordExposure(self, chapter_text='', announce_new=False):
         # type: (BookView, str, bool) -> tuple[str, ...]
         """Apply the domain lesson selection without involving presentation."""
+        if self.drill_context is not None:
+            self.drill_context.sync_targets()
+            self.chords = {key: self.loaded_chords[key]
+                           for key in self.drill_context.targets
+                           if key in self.loaded_chords}
+            routes = build_chord_routes(self.chords)
+            self._active_chord_routes = {
+                word: tuple(route for route in options if route.modifier is None and
+                            route.base_key == self.drill_context.direct_outputs.get(word))
+                for word, options in routes.items()
+                if word in self.drill_context.direct_outputs
+            }
+            self._active_chord_routes = {word: options for word, options in
+                                         self._active_chord_routes.items() if options}
+            self._active_teaching_keys = frozenset()
+            self.chord_hint_bar.setChords(self.chords, self._active_chord_routes)
+            self.updateChordHints()
+            return ()
         previous_teaching = getattr(self, '_active_teaching_keys', frozenset())
         lesson = self.chord_exposure.select(
             self.loaded_chords, chapter_text,
@@ -792,6 +814,8 @@ class BookView(QWidget):
     def setChords(self, chords):
         # type: (BookView, dict[str, object]) -> None
         self.loaded_chords = chords or {}
+        if self.drill_context is not None:
+            self.drill_context._loaded_chords = None
         self._rebuildChordRoutes()
         self._refreshChordExposure(self._currentChapterText())
         self.applyChordHighlighting()
@@ -803,6 +827,9 @@ class BookView(QWidget):
 
     def setSource(self, chapter):
         # type: (BookView, Chapter) -> None
+        service = getattr(self._console, 'highlighting_service', None)
+        if service is not None and service.book_view is self:
+            service.resetDocument()
         self._case_mistake_formats = {}
         document = QTextDocument()
         document.setHtml(chapter['html'])
@@ -891,6 +918,9 @@ class BookView(QWidget):
                          f'chapter_pos: {self.chapter_pos}')
             return
 
+        if self.drill_context is not None and automatic and move_cursor:
+            self.drill_context.sentence_completed()
+
         # Normalise negative indices
         pos = pos if pos >= 0 else len(self.book.chapters) + pos
 
@@ -914,6 +944,8 @@ class BookView(QWidget):
             # highlighting service can try to advance the completed chapter
             # again and recurse indefinitely.
             self._controller.console.clear()
+            if self.drill_context is not None and automatic:
+                self.drill_context.chapter_ready()
             if isspaceorempty(self.tobetyped):
                 logger.debug("Skipping empty chapter")
                 self.setChapter(pos + 1, move_cursor, automatic=automatic)
@@ -929,7 +961,7 @@ class BookView(QWidget):
     def setChapterAction(self, pos=None, move=None):
         # type: (BookView, str | None | bool, str | None) -> None
         # If no argstr, Qt passes a boolean in the first argument
-        if pos is None or type(pos) is bool:
+        if self.drill_context is not None or pos is None or type(pos) is bool:
             return
         m = True if move in ['move', 'm'] else False
         try:
@@ -943,6 +975,8 @@ class BookView(QWidget):
 
     def nextChapter(self, move_cursor=False, automatic=False):
         # type: (BookView, bool, bool) -> None
+        if self.drill_context is not None and not automatic:
+            return
         if self.book is None or self.chapter_pos is None:
             logger.error(f'nextChapter: Unexpected None. book: {self.book}, '
                          f'chapter_pos: {self.chapter_pos}')
@@ -967,6 +1001,8 @@ class BookView(QWidget):
 
     def previousChapter(self, move_cursor=False):
         # type: (BookView, bool) -> None
+        if self.drill_context is not None:
+            return
         if self.chapter_pos is None:
             logger.error('previousChapter: Unexpected None. chapter_pos: '
                          f'{self.chapter_pos}')
@@ -1048,6 +1084,8 @@ class BookView(QWidget):
 
     def advanceLine(self):
         # type: (BookView) -> None
+        if self.drill_context is not None:
+            return
         cs = self._controller.console.command_service
         if cs is not None:
             self._controller.console.clear()
@@ -1071,6 +1109,9 @@ class BookView(QWidget):
 
     def maybeSave(self):
         # type: (BookView) -> None
+        if self.drill_context is not None:
+            self.drill_context.checkpoint()
+            return
         if self.book and self.book.dirty:
             if self.persistent_pos is None or self.chapter_pos is None or \
                self.progress is None:
@@ -1092,12 +1133,17 @@ class BookView(QWidget):
 
     def switchToShelves(self):
         # type: (BookView) -> None
+        if self.drill_context is not None:
+            self.drill_context.return_to_book()
+            return
         cs = self._controller.console.command_service
         if cs is not None:
             cs.switch('shelves')
 
     def gotoCursorPosition(self, move=False):
         # type: (BookView, bool) -> None
+        if self.drill_context is not None:
+            return
         if self.chapter_pos is None:
             return
         if getattr(self, 'stats_dock', None) is not None:
@@ -1121,9 +1167,9 @@ class BookView(QWidget):
 
     def updateToolbarActions(self):
         # type: (BookView) -> None
-        self.nchap_action.setDisabled(False)
-        self.pchap_action.setDisabled(False)
-        if not self.book:
+        self.nchap_action.setDisabled(self.drill_context is not None)
+        self.pchap_action.setDisabled(self.drill_context is not None)
+        if not self.book or self.drill_context is not None:
             return
         if self.viewed_chapter_pos == len(self.book.chapters) - 1:
             self.nchap_action.setDisabled(True)
@@ -1172,6 +1218,9 @@ class BookView(QWidget):
 
     def markComplete(self):
         # type: (BookView) -> None
+        if self.drill_context is not None:
+            self.drill_context.sentence_completed()
+            self.drill_context.finish()
         self.cursor_pos = self.persistent_pos = len(self.tobetyped)
         self.setCursor()
         self.progress = 100
